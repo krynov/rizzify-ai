@@ -1,0 +1,161 @@
+/* ============================================================
+   Rizzify — Practice Mode Brain (simulated chat partner)
+   ------------------------------------------------------------
+   She replies like a real person would: compliment lands,
+   desperation backfires, boredom kills the vibe. Her interest
+   score moves with every message you send. Pick a persona:
+   sweet / savage / busy / shy — each reacts differently.
+   ============================================================ */
+
+window.RizzPractice = (function () {
+  'use strict';
+
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  var PERSONAS = {
+    sweet: {
+      base: 46,
+      greeting: ['hii 😊 finally, hi! how are you?', 'hey! good to see your message 🙂'],
+      compliment: ["aww thank you 🥺 that's actually really sweet", "stoppp you're making me blush 😊"],
+      joke: ['HAHA okay that got me 😂', "you're actually funny, not gonna lie 😭"],
+      desperate: ["hey relax... i'm here, no need to panic 🙂", "easyy, i'm not going anywhere. breathe 😊"],
+      question: ["i'm good, just relaxing... what about you?", "not much, just winding down 🙂 tell me about your day"],
+      boring: ['just thinking... you tell me, what\'s up with you?', 'nothing much 🙂 make it interesting, tell me something fun'],
+      boundary: ["thank you for understanding 🥺 you're sweet", 'okay... that was actually thoughtful 🙂'],
+      fallback: ['{topic}? okay now i\'m curious, tell me more about that', "wait, {topic}?? that's actually interesting, go on"],
+      askBack: ["okay now you — honestly, how's your day been?", 'tell me one fun thing from your day'],
+      mods: { desperate: -4 }
+    },
+    savage: {
+      base: 38,
+      greeting: ["oh hi, took you long enough 😏", "hey... was starting to wonder if you'd ever message"],
+      compliment: ['smooth... points for confidence 😏', 'flattery works on me, just so you know'],
+      joke: ["okay that was funny... don't let it go to your head 😏", 'ha! finally something interesting'],
+      desperate: ["whoa calm down 😂 i'm not your whole world... yet", 'desperate is not the vibe. relax a little'],
+      question: ["surviving 😏 what about you, what's your excuse for messaging me?", "good. now your turn, impress me with something interesting"],
+      boring: ["'what are you doing' — the classic. try harder 😏", 'boring... give me something worth replying to'],
+      boundary: ['hmm. respectful. noted 😏', 'okay that was actually decent of you'],
+      fallback: ['{topic}?? bold topic. i\'m listening 😏', 'okay {topic}... continue, this better be good'],
+      askBack: ["your turn. say something actually interesting", "and? that's all you've got?"],
+      mods: { joke: 4, boring: -4, desperate: -2 }
+    },
+    busy: {
+      base: 30,
+      greeting: ["hey, sorry i'm a bit busy but hi 🙂", 'hi! juggling a few things rn but okay, tell me'],
+      compliment: ['haha thanks, made my busy day lighter 🙂', 'okay that was cheesy but it worked 😌'],
+      joke: ['haha okay that made me snort 😂', "fine, you're funny. noted."],
+      desperate: ["i'm actually busy, not ignoring you on purpose. chill 🙂", "give me some space... i'll reply when free, promise"],
+      question: ['just buried in work rn... what about you?', "busy day, but surviving. how's your side?"],
+      boring: ["work stuff mostly. you tell me something interesting instead", "busy as usual. what's up on your side?"],
+      boundary: ['thank you, appreciate it 🙂 back to work but talk soon', 'okay that actually means a lot, thank you'],
+      fallback: ['{topic} — give me the short version, i\'m multitasking', 'hm {topic}... okay quick version?'],
+      askBack: ['okay i have to jump back to work in a bit, tell me fast', "quick one — what's new with you?"],
+      mods: { boundary: 5, desperate: -6, question: 2 }
+    },
+    shy: {
+      base: 42,
+      greeting: ["hii... hi 🙂 sorry i'm a little shy", 'hey... okay hi 😊'],
+      compliment: ["oh... thank you 🥺 i don't know what to say", "you're sweet... really"],
+      joke: ['haha 😂 that was cute okay', "okay you made me laugh, that's unfair 😭"],
+      desperate: ["oh... okay. that's a lot 🥺 can we slow down a bit?", 'um... i need a little space to think, okay?'],
+      question: ["i'm okay... a little tired. what about you?", "just home, nothing exciting. tell me about your day?"],
+      boring: ['just sitting here... um, tell me about yourself?', 'nothing much... what are you up to?'],
+      boundary: ["thank you... that's kind 🙂", 'okay... thank you for understanding'],
+      fallback: ['{topic}... oh that\'s nice, tell me more?', 'really? {topic} sounds fun... go on 🙂'],
+      askBack: ["um... can i ask what you do? i mean, if that's okay", "what about you? if you don't mind me asking"],
+      mods: { compliment: 3, desperate: -7, joke: -2 }
+    }
+  };
+
+  var STOP = {};
+  ('the and with that this what when your have just like about really your you are was were been does going tell something actually okay okayokay more then than them they into from tell about').split(' ').forEach(function (w) { STOP[w] = 1; });
+
+  function topicOf(text) {
+    var words = String(text || '').toLowerCase().match(/[a-z]{4,}/g) || [];
+    var clean = words.filter(function (w) { return !STOP[w]; });
+    return clean.length ? clean[clean.length - 1] : '';
+  }
+
+  function classify(text) {
+    var t = ' ' + String(text || '').toLowerCase() + ' ';
+    if (/(please|reply do|reply karo|online ho|seen kar|miss you so much|love you|i love you|dont leave|mat jao|need you|pyar karta|pyar karti)/.test(t)) return 'desperate';
+    if (/(no problem|take your time|its okay|it's okay|all good|koi baat nahi|whenever you're free|whenever you are free)/.test(t)) return 'boundary';
+    if (/(haha|lmao|😂|funny|joke)/.test(t)) return 'joke';
+    if (/(you look|your smile|you are cute|you're cute|pretty|beautiful|looking good|achi lag|pyari|nice smile)/.test(t)) return 'compliment';
+    if (/^\s*(hi+|hello|hey+|heyy|hii+|hy|salam|aoa)[\s!.]*$/.test(t)) return 'greeting';
+    if (/(what are you doing|kya kar rahi|kya kr rahi|what's up|whats up)/.test(t)) return 'boring';
+    if (t.indexOf('?') !== -1) return 'question';
+    return 'fallback';
+  }
+
+  var BASE_DELTA = { greeting: 2, boring: -2, question: 6, compliment: 8, joke: 9, desperate: -10, boundary: 6, fallback: 4 };
+  var FEEDBACK = {
+    greeting: 'Simple start — add something specific next.',
+    boring: 'Too generic. Reference something specific from her profile or chat.',
+    question: 'Good — questions keep the conversation alive.',
+    compliment: 'Specific compliments land well.',
+    joke: 'Humor works — she laughed, keep that energy.',
+    desperate: 'Too desperate. Relax — confidence is attractive.',
+    boundary: 'Respecting space builds trust. Good move.',
+    fallback: 'Decent — referencing her words keeps it personal.'
+  };
+
+  function stageOf(s) {
+    if (s < 35) return 'Getting to know';
+    if (s < 60) return 'Talking';
+    if (s < 80) return 'Warming up';
+    return 'Flirty zone';
+  }
+
+  function fill(tpl, topic) {
+    return tpl.split('{topic}').join(topic || 'that');
+  }
+
+  function create(persona, name) {
+    var p = PERSONAS[persona] || PERSONAS.sweet;
+    var greeting = pick(p.greeting);
+    return {
+      persona: PERSONAS[persona] ? persona : 'sweet',
+      name: name || 'Sarah',
+      interest: p.base,
+      turn: 0,
+      stage: stageOf(p.base),
+      greeting: greeting,
+      lastReply: greeting
+    };
+  }
+
+  function reply(state, userText) {
+    var p = PERSONAS[state.persona] || PERSONAS.sweet;
+    var kind = classify(userText);
+    var delta = BASE_DELTA[kind] || 0;
+    if (p.mods && p.mods[kind]) delta += p.mods[kind];
+    if (String(userText || '').split(/\s+/).filter(Boolean).length > 45) {
+      delta -= 6;
+      kind = kind === 'fallback' ? kind : kind;
+    }
+
+    state.turn += 1;
+    state.interest = clamp(Math.round(state.interest + delta), 5, 95);
+    state.stage = stageOf(state.interest);
+
+    var topic = topicOf(userText);
+    var bank = p.banks && p.banks[kind] ? p.banks[kind] : p[kind];
+    if (!bank || !bank.length) bank = p.fallback;
+    var text = fill(pick(bank), topic);
+    var guard = 0;
+    while (text === state.lastReply && guard < 3) { text = fill(pick(bank), topic); guard++; }
+    state.lastReply = text;
+    if (kind === 'question' && state.interest >= 55) text += ' ' + pick(p.askBack);
+
+    var feedback = FEEDBACK[kind] || FEEDBACK.fallback;
+    if (String(userText || '').split(/\s+/).filter(Boolean).length > 45) {
+      feedback += ' (Also: that message was very long — keep it light.)';
+    }
+
+    return { reply: text, delta: delta, feedback: feedback, interest: state.interest, stage: state.stage, kind: kind };
+  }
+
+  return { create: create, reply: reply, stageOf: stageOf };
+})();
