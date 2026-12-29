@@ -1,0 +1,20 @@
+RIZZIFY FIX - upload these files to your GitHub repo: krynov/rizzify-ai
+
+STEP 1: Open the repo on github.com (krynov/rizzify-ai)
+STEP 2: Open the "backend" folder -> Add file -> Upload files
+        -> upload these 3 files from this zip: server.js, prompts.js, ai.js
+        -> click "Commit changes"
+STEP 3: Open the "js" folder -> Add file -> Upload files
+        -> upload these 2 files from this zip: app.js, engine.js
+        -> click "Commit changes"
+        (Uploading a file with the same name replaces the old one - that is exactly what we want.)
+STEP 4: Wait 1-2 minutes. Vercel auto-deploys from GitHub.
+STEP 5: Tell the assistant: uploaded. The assistant will run a live test and confirm.
+
+Do NOT delete any other files in the repo.
+Your API key stays only in Vercel settings - it is NOT inside these files.
+
+What was fixed:
+1. Interest Meter labels are now English ("Conversation Flowing", "Warming Up").
+2. Screenshot reading: the app now sends a correctly resized photo, so the live
+   reader accepts it instead of failing and falling back to the weak local reader.
