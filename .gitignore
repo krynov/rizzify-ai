@@ -1,0 +1,5 @@
+# Secrets kabhi git mein nahi jatay
+.env
+backend/.env
+node_modules/
+.vercel

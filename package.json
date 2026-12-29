@@ -1,0 +1,14 @@
+{
+  "name": "rizzify-ai",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Rizzify AI — Screenshot dalo, AI next rizz reply dega. Website + Real AI Backend (Gemini/OpenAI).",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "check": "node --check backend/server.js && node --check backend/ai.js && node --check backend/prompts.js && node --check backend/env.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
