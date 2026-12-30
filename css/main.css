@@ -453,3 +453,7 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce){
   .result-card,.copy-all,.vibe-pill,.nav-btn,.btn-soft{transition:none!important;animation:none!important}
 }
+
+/* wingman request controls (cancel / retry / text fallback) */
+.wm-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.wm-actions .btn-mini{font-size:11.5px;padding:5px 12px}

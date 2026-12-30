@@ -40,16 +40,21 @@ window.RizzShared = (function () {
     } else fallback();
   }
 
-  /* ---------- API post with timeout + server detail passthrough ---------- */
-  function apiPost(path, body, timeoutMs) {
+  /* ---------- API post with timeout + external cancel support ----------
+     Pass an AbortController as `externalCtl` to cancel a request from
+     the UI (Cancel button, view switch, re-submit). The internal timer
+     aborts the SAME controller, so one code path handles both. */
+  function apiPost(path, body, timeoutMs, externalCtl) {
     return new Promise(function (resolve, reject) {
-      var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs || 45000);
+      var ctl = (externalCtl && typeof externalCtl.abort === 'function')
+        ? externalCtl
+        : (typeof AbortController !== 'undefined' ? new AbortController() : null);
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, timeoutMs || 45000);
       fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: controller ? controller.signal : undefined
+        signal: ctl ? ctl.signal : undefined
       })
         .then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (data) {
@@ -117,7 +122,9 @@ window.RizzShared = (function () {
   /* Resize + re-encode before upload so big phone screenshots never hit
      the serverless payload limit. `source` may be a File or a ready
      data URL (used after client-side redaction). */
-  function imageToUploadPayload(source) {
+  function imageToUploadPayload(source, opts) {
+    var maxDim = (opts && opts.maxDim) || 1568;
+    var quality = (opts && typeof opts.quality === 'number') ? opts.quality : 0.85;
     function fromDataUrl(dataUrl) {
       var p = parseDataUrl(dataUrl);
       if (source && typeof source === 'object' && source.type && !p.mimeType) {
@@ -136,7 +143,6 @@ window.RizzShared = (function () {
       var img = new Image();
       img.onload = function () {
         try {
-          var maxDim = 1568;
           var scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
           var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
           var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
@@ -144,7 +150,7 @@ window.RizzShared = (function () {
           canvas.width = w; canvas.height = h;
           canvas.getContext('2d').drawImage(img, 0, 0, w, h);
           try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (e2) { /* ignore */ }
-          resolve(parseDataUrl(canvas.toDataURL('image/jpeg', 0.85)));
+          resolve(parseDataUrl(canvas.toDataURL('image/jpeg', quality)));
         } catch (e3) {
           if (typeof source === 'string') resolve(fromDataUrl(source));
           else readFileAsDataURL(source).then(fromDataUrl).then(resolve);

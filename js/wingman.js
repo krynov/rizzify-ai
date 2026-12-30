@@ -11,7 +11,7 @@
   var $wm = $('view-wingman');
   if (!$wm) return;
 
-  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [], redactedDataUrl: '' };
+  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [], redactedDataUrl: '', controller: null, cancelled: false, timerInt: null, startedAt: 0, live: null };
 
   var toast = window.RizzShared.toast;
   var copyText = function (txt) { window.RizzShared.copyText(txt, 'Copied — go send it'); };
@@ -144,8 +144,98 @@
     reader.readAsDataURL(state.file);
   }
 
+  /* ---------- busy-state helpers: timer, cancel, actions row ---------- */
+  function setBusy(on) {
+    state.busy = on;
+    $('wmGo').disabled = on;
+    $('wmGo').textContent = on ? 'Working…' : 'Get Rizz';
+    var acts = $('wmActions');
+    if (!acts) return;
+    if (on) {
+      acts.classList.remove('hidden');
+      $('wmCancel').classList.remove('hidden');
+      $('wmRetry').classList.add('hidden');
+      $('wmTextFallback').classList.add('hidden');
+    }
+  }
+
+  function showActions(opts) {
+    var acts = $('wmActions');
+    if (!acts) return;
+    acts.classList.remove('hidden');
+    $('wmCancel').classList.add('hidden');
+    $('wmRetry').classList.toggle('hidden', !opts || !opts.retry);
+    $('wmTextFallback').classList.toggle('hidden', !(opts && opts.textFallback && $('wmMsg').value.trim()));
+  }
+
+  function hideActions() {
+    var acts = $('wmActions');
+    if (acts) acts.classList.add('hidden');
+  }
+
+  function stopTimer() {
+    if (state.timerInt) { clearInterval(state.timerInt); state.timerInt = null; }
+  }
+
+  function elapsedLabel() {
+    var s = Math.max(0, Math.round((Date.now() - state.startedAt) / 1000));
+    return 'Working… ' + s + 's';
+  }
+
+  function startTimer() {
+    state.startedAt = Date.now();
+    stopTimer();
+    status(elapsedLabel(), 'working');
+    state.timerInt = setInterval(function () {
+      status(elapsedLabel(), 'working');
+    }, 1000);
+  }
+
+  function cancelRun(silent) {
+    state.cancelled = true;
+    if (state.controller) { try { state.controller.abort(); } catch (e) { /* already gone */ } }
+    stopTimer();
+    setBusy(false);
+    hideActions();
+    empty($('wmReplies'), 'Cancelled', 'Hit Get Rizz when you are ready.');
+    empty($('wmOpeners'), '', '');
+    empty($('wmComebacks'), '', '');
+    if (!silent) status('Cancelled — adjust anything and hit Get Rizz again.', '');
+  }
+
+  function isVisionRun() {
+    return !!(state.file || state.redactedDataUrl);
+  }
+
+  function renderLocalDemo(vibe, bold, msg, context) {
+    var lines = window.RizzEngine.generateReplies({
+      msg: msg,
+      vibe: vibe,
+      lang: state.lang,
+      goal: 'auto',
+      spicy: bold,
+      length: 'balanced',
+      exclude: []
+    });
+    state.lastReplies = lines.map(function (l) { return typeof l === 'string' ? l : l.text; });
+    var copyAll = $('wmCopyAll');
+    if (copyAll) copyAll.classList.toggle('hidden', state.lastReplies.length < 2);
+    renderCards($('wmReplies'), state.lastReplies, {
+      badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'],
+      meta: vibe + ' · boldness ' + bold + '/5 (local engine)'
+    });
+    var openers = window.RizzEngine.generatePickups({ scenario: 'instagram', topic: msg, lang: state.lang });
+    renderCards($('wmOpeners'), openers, { badges: ['BEST OPENER', 'OPENER #2', 'OPENER #3'], meta: 'local engine' });
+    renderCards($('wmComebacks'), [], {});
+    renderMeter(window.RizzEngine.analyzeInterest((context ? context + '\n' : '') + msg));
+    $('wmReroll').classList.add('hidden');
+    status('Local engine answered instantly — connect a key for AI-quality lines.', '');
+  }
+
   function run(overrides) {
-    if (state.busy) return;
+    /* Re-submit while busy: kill the stale request first so it can never
+       keep the UI locked. */
+    if (state.busy) cancelRun(true);
     overrides = overrides || {};
     var vibe = overrides.vibe || state.vibe;
     var bold = overrides.bold != null ? overrides.bold : state.bold;
@@ -157,12 +247,19 @@
       return;
     }
 
-    state.busy = true;
-    $('wmGo').disabled = true;
-    $('wmGo').textContent = 'Reading her vibe...';
+    state.cancelled = false;
+    state.controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+
+    /* Live engine down? Serve the local engine instantly — never hang. */
+    if (state.live === false && !state.file && !state.redactedDataUrl) {
+      renderLocalDemo(vibe, bold, msg, context);
+      return;
+    }
+
+    setBusy(true);
     $('wmReadPanel').classList.add('hidden');
     $('wmReroll').classList.add('hidden');
-    status(state.file ? 'Reading your screenshot and crafting rizz...' : 'Crafting replies, pickup lines and comebacks...', 'working');
+    startTimer();
     skeletons($('wmReplies'));
     skeletons($('wmOpeners'));
     skeletons($('wmComebacks'));
@@ -176,15 +273,15 @@
       ? Promise.resolve(parseDataUrl(state.redactedDataUrl)).then(function (img) {
           payload.imageBase64 = img.imageBase64 || '';
           payload.mimeType = img.mimeType || 'image/jpeg';
-          return post('/api/vision', payload, 90000);
+          return post('/api/vision', payload, 28000, state.controller);
         })
       : state.file
-      ? imageToUploadPayload(state.file).then(function (img) {
+      ? imageToUploadPayload(state.file, { maxDim: 1280, quality: 0.8 }).then(function (img) {
           payload.imageBase64 = img.imageBase64 || '';
           payload.mimeType = img.mimeType || 'image/jpeg';
-          return post('/api/vision', payload, 90000);
+          return post('/api/vision', payload, 28000, state.controller);
         })
-      : post('/api/reply', payload, 60000);
+      : post('/api/reply', payload, 30000, state.controller);
 
     task.then(function (data) {
       if (data.lastMessage && !msg) {
@@ -224,6 +321,7 @@
       renderMeter(data.interest);
       $('wmReroll').classList.remove('hidden');
       status('Done — every line is tailored to her message ✨', '');
+      hideActions();
       if (window.innerWidth < 1080 && $('wmReplies').scrollIntoView) {
         setTimeout(function () {
           try { $('wmReadPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -234,14 +332,36 @@
       state.lastReplies = [];
       var ca2 = $('wmCopyAll');
       if (ca2) ca2.classList.add('hidden');
+
+      /* User cancelled: never nag, just reset quietly. */
+      if (state.cancelled) {
+        empty($('wmReplies'), 'Cancelled', 'Hit Get Rizz when you are ready.');
+        empty($('wmOpeners'), '', '');
+        empty($('wmComebacks'), '', '');
+        return;
+      }
+
       empty($('wmReplies'), 'Could not generate', 'Check your connection and try again.');
       empty($('wmOpeners'), '', '');
       empty($('wmComebacks'), '', '');
+
+      var msgNow = $('wmMsg').value.trim();
+      if (isVisionRun()) {
+        /* Screenshot path failed (timeout / size / provider) — offer the
+           one-click text-only fallback instead of stuck skeletons. */
+        status(
+          'Screenshot engine: ' + (err.message || 'error') + (err.detail ? ' [' + err.detail + ']' : '') +
+          (msgNow ? ' — send it as text instead.' : ' — paste her last message and send as text.'),
+          'error'
+        );
+        showActions({ retry: true, textFallback: true });
+        return;
+      }
       status('Live engine: ' + (err.message || 'error') + (err.detail ? ' [' + err.detail + ']' : '') + ' — tap Get Rizz to retry.', 'error');
+      showActions({ retry: true });
     }).finally(function () {
-      state.busy = false;
-      $('wmGo').disabled = false;
-      $('wmGo').textContent = '✨ Get Rizz';
+      stopTimer();
+      setBusy(false);
     });
   }
 
@@ -295,6 +415,27 @@
       copyText(state.lastReplies.join('\n\n'));
     });
   }
+
+  /* Cancel / Retry / Send-as-text — never leave the user stuck. */
+  var wmCancel = $('wmCancel');
+  if (wmCancel) wmCancel.addEventListener('click', function () { cancelRun(false); });
+  var wmRetry = $('wmRetry');
+  if (wmRetry) wmRetry.addEventListener('click', function () { run(); });
+  var wmTextFallback = $('wmTextFallback');
+  if (wmTextFallback) {
+    wmTextFallback.addEventListener('click', function () {
+      state.file = null;
+      state.redactedDataUrl = '';
+      run();
+    });
+  }
+
+  /* Switching views kills any in-flight wingman request. */
+  document.addEventListener('click', function (e) {
+    if (state.busy && e.target && e.target.closest && e.target.closest('.nav-btn')) {
+      cancelRun(true);
+    }
+  });
   $$('#wmReroll .chip').forEach(function (b) {
     b.addEventListener('click', function () {
       var mode = b.dataset.mode;
@@ -355,7 +496,7 @@
     var img = new Image();
     img.onload = function () {
       try {
-        var maxDim = 1568;
+        var maxDim = 1280;
         var scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
         var w = Math.max(1, Math.round(img.naturalWidth * scale));
         var h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -368,7 +509,7 @@
           ctx.fillRect(Math.round(r.x * w), Math.round(r.y * h), Math.ceil(r.w * w), Math.ceil(r.h * h));
         });
         try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (e2) { /* ignore */ }
-        state.redactedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        state.redactedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
         status('Redaction applied — the AI only sees the covered image.', '');
       } catch (e3) { state.redactedDataUrl = ''; }
     };
@@ -443,6 +584,7 @@
 
   /* Keep the sidebar honest about live mode — shared single-flight health */
   window.RizzShared.healthSync(function (d) {
+    state.live = !!(d && d.live);
     var setup = $('aiSetupBtn');
     var note = document.querySelector('.side-note');
     if (d && d.live) {
@@ -450,7 +592,7 @@
       if (note) note.textContent = 'Adaptive response engine active — screenshots and replies are handled server-side.';
     } else {
       if (setup) setup.classList.remove('hidden');
-      if (note) note.textContent = 'Add your key to enable live mode. Demo mode works without one.';
+      if (note) note.textContent = 'Add your key to enable live mode. It works offline without one.';
     }
   });
 })();
