@@ -11,15 +11,16 @@
   var $wm = $('view-wingman');
   if (!$wm) return;
 
-  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [], redactedDataUrl: '', controller: null, cancelled: false, timerInt: null, startedAt: 0, live: null };
+  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [], redactedDataUrl: '', controller: null, cancelled: false, timerInt: null, startedAt: 0, live: null, runSeq: 0, watchdog: null, stages: null };
 
   var toast = window.RizzShared.toast;
   var copyText = function (txt) { window.RizzShared.copyText(txt, 'Copied — go send it'); };
 
-  var post = function (path, body, timeoutMs, externalCtl) { return window.RizzShared.apiPost(path, body, timeoutMs || 90000, externalCtl); };
+  var post = function (path, body, timeoutMs, externalCtl) { return window.RizzShared.apiPost(path, body, timeoutMs || REPLY_TIMEOUT_MS, externalCtl); };
 
   function status(text, cls) {
     var el = $('wmStatus');
+    if (!el) return;
     el.className = 'inline-status' + (cls ? ' ' + cls : '');
     el.textContent = text || '';
   }
@@ -144,11 +145,17 @@
     reader.readAsDataURL(state.file);
   }
 
-  /* ---------- busy-state helpers: timer, cancel, actions row ---------- */
+  /* ---------- busy-state helpers: hard ceilings, timer, stages, scan ---------- */
+  var VISION_TIMEOUT_MS = 12000;   /* hard client ceiling for /api/vision  */
+  var REPLY_TIMEOUT_MS = 15000;    /* hard client ceiling for /api/reply  */
+  var WATCHDOG_SLACK_MS = 3000;    /* watchdog fires just past the ceiling */
+
   function setBusy(on) {
     state.busy = on;
-    $('wmGo').disabled = on;
-    $('wmGo').textContent = on ? 'Working…' : 'Get Rizz';
+    var go = $('wmGo');
+    if (!go) return;
+    go.disabled = on;
+    go.textContent = on ? 'Working…' : 'Get Rizz';
     var acts = $('wmActions');
     if (!acts) return;
     if (on) {
@@ -177,25 +184,96 @@
     if (state.timerInt) { clearInterval(state.timerInt); state.timerInt = null; }
   }
 
+  function clearWatchdog() {
+    if (state.watchdog) { clearTimeout(state.watchdog); state.watchdog = null; }
+  }
+
+  /* Last line of defense: even if a promise chain somehow never settles,
+     this aborts the request and frees the UI. */
+  function armWatchdog(ms) {
+    clearWatchdog();
+    state.watchdog = setTimeout(function () {
+      state.watchdog = null;
+      state.runSeq++;  /* the stalled chain can never touch the UI again */
+      hardReset('Engine stalled past its deadline — hit Get Rizz to try again.', 'error');
+      showActions({ retry: true });
+    }, ms + WATCHDOG_SLACK_MS);
+  }
+
+  /* Animated laser sweep across the attached screenshot while it runs. */
+  function setScanning(on) {
+    var wrap = $('wmShotWrap');
+    if (wrap) wrap.classList.toggle('scanning', !!on);
+  }
+
+  /* Pipeline steps, synced with elapsed seconds. */
+  function stageDefs(vision) {
+    return vision
+      ? [{ at: 0, label: 'Scanning screenshot…' },
+         { at: 3, label: 'Extracting lines…' },
+         { at: 6, label: 'Scoring vibe…' },
+         { at: 9, label: 'Writing replies…' }]
+      : [{ at: 0, label: 'Reading her message…' },
+         { at: 4, label: 'Scoring vibe…' },
+         { at: 7, label: 'Writing replies…' }];
+  }
+
+  function renderStages() {
+    var host = $('wmStages');
+    if (!host || !state.stages) return;
+    var s = Math.max(0, Math.round((Date.now() - state.startedAt) / 1000));
+    var cur = 0;
+    for (var i = 0; i < state.stages.length; i++) { if (s >= state.stages[i].at) cur = i; }
+    var html = '';
+    state.stages.forEach(function (st, idx) {
+      var cls = 'wm-stage' + (idx < cur ? ' done' : (idx === cur ? ' active' : ''));
+      html += '<span class="' + cls + '">' + st.label + (idx === cur ? ' ' + s + 's' : '') + '</span>';
+    });
+    host.innerHTML = html;
+  }
+
   function elapsedLabel() {
     var s = Math.max(0, Math.round((Date.now() - state.startedAt) / 1000));
     return 'Working… ' + s + 's';
   }
 
-  function startTimer() {
+  function startTimer(vision) {
     state.startedAt = Date.now();
     stopTimer();
+    state.stages = stageDefs(vision);
+    var host = $('wmStages');
+    if (host) host.classList.remove('hidden');
     status(elapsedLabel(), 'working');
+    renderStages();
     state.timerInt = setInterval(function () {
       status(elapsedLabel(), 'working');
+      renderStages();
     }, 1000);
+  }
+
+  /* Removes EVERY busy affordance: interval, watchdog, scan, stages. */
+  function hideBusyUI() {
+    stopTimer();
+    clearWatchdog();
+    setScanning(false);
+    var host = $('wmStages');
+    if (host) { host.classList.add('hidden'); host.innerHTML = ''; }
+    state.stages = null;
+  }
+
+  /* Always-safe reset: guaranteed by finally, watchdog and cancel alike. */
+  function hardReset(message, cls) {
+    hideBusyUI();
+    state.controller = null;
+    setBusy(false);
+    if (message) status(message, cls || '');
   }
 
   function cancelRun(silent) {
     state.cancelled = true;
     if (state.controller) { try { state.controller.abort(); } catch (e) { /* already gone */ } }
-    stopTimer();
-    setBusy(false);
+    state.runSeq++;  /* every stale chain from this run is now inert */
+    hardReset();
     hideActions();
     empty($('wmReplies'), 'Cancelled', 'Hit Get Rizz when you are ready.');
     empty($('wmOpeners'), '', '');
@@ -207,7 +285,7 @@
     return !!(state.file || state.redactedDataUrl);
   }
 
-  function renderLocalDemo(vibe, bold, msg, context) {
+  function renderLocalDemo(vibe, bold, msg, context, note) {
     var lines = window.RizzEngine.generateReplies({
       msg: msg,
       vibe: vibe,
@@ -229,140 +307,181 @@
     renderCards($('wmComebacks'), [], {});
     renderMeter(window.RizzEngine.analyzeInterest((context ? context + '\n' : '') + msg));
     $('wmReroll').classList.add('hidden');
-    status('Local engine answered instantly — connect a key for AI-quality lines.', '');
+    status(note || 'Local engine answered instantly — connect a key for AI-quality lines.', '');
   }
 
-  function run(overrides) {
+  function run(overrides, opts) {
     /* Re-submit while busy: kill the stale request first so it can never
        keep the UI locked. */
     if (state.busy) cancelRun(true);
+    opts = opts || {};
     overrides = overrides || {};
     var vibe = overrides.vibe || state.vibe;
     var bold = overrides.bold != null ? overrides.bold : state.bold;
     var msg = $('wmMsg').value.trim();
     var context = $('wmContext').value.trim();
+    var vision = !!(state.file || state.redactedDataUrl) && !opts.forceText;
+    var myRun = ++state.runSeq;
+    state.cancelled = false;
+    state.controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+
     if (!state.file && !msg) {
       status('Drop her screenshot or paste her last message first.', 'error');
       $('wmMsg').focus();
       return;
     }
 
-    state.cancelled = false;
-    state.controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-
     /* Live engine down? Serve the local engine instantly — never hang. */
-    if (state.live === false && !state.file && !state.redactedDataUrl) {
+    if (state.live === false && !vision) {
       renderLocalDemo(vibe, bold, msg, context);
       return;
     }
 
-    setBusy(true);
-    $('wmReadPanel').classList.add('hidden');
-    $('wmReroll').classList.add('hidden');
-    startTimer();
-    skeletons($('wmReplies'));
-    skeletons($('wmOpeners'));
-    skeletons($('wmComebacks'));
+    var ceilingMs = vision ? VISION_TIMEOUT_MS + REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS;
 
-    var thread = window.RizzEngine.detectThreadState(context, msg);
-    payload.reply_length = 'balanced';
-    payload.thread_state = thread || undefined;
-    payload.style_dna = window.RizzStyleDNA || undefined;
+    try {
+      setBusy(true);
+      $('wmReadPanel').classList.add('hidden');
+      $('wmReroll').classList.add('hidden');
+      startTimer(vision);
+      if (vision) setScanning(true);
+      armWatchdog(ceilingMs);
+      skeletons($('wmReplies'));
+      skeletons($('wmOpeners'));
+      skeletons($('wmComebacks'));
 
-    var task = state.redactedDataUrl
-      ? Promise.resolve(parseDataUrl(state.redactedDataUrl)).then(function (img) {
+      var payload = {
+        msg: msg,
+        context: context,
+        vibe: vibe,
+        lang: state.lang,
+        spicy: bold
+      };
+      payload.reply_length = 'balanced';
+      var thread = window.RizzEngine.detectThreadState(context, msg);
+      payload.thread_state = thread || undefined;
+      payload.style_dna = window.RizzStyleDNA || undefined;
+
+      var task;
+      if (vision) {
+        var imgSrc = state.redactedDataUrl
+          ? Promise.resolve(parseDataUrl(state.redactedDataUrl))
+          : imageToUploadPayload(state.file, { maxDim: 960, quality: 0.72 });
+        task = imgSrc.then(function (img) {
+          if (myRun !== state.runSeq) { var st = new Error('stale'); st.stale = true; throw st; }
           payload.imageBase64 = img.imageBase64 || '';
           payload.mimeType = img.mimeType || 'image/jpeg';
-          return post('/api/vision', payload, 28000, state.controller);
-        })
-      : state.file
-      ? imageToUploadPayload(state.file, { maxDim: 1280, quality: 0.8 }).then(function (img) {
-          payload.imageBase64 = img.imageBase64 || '';
-          payload.mimeType = img.mimeType || 'image/jpeg';
-          return post('/api/vision', payload, 28000, state.controller);
-        })
-      : post('/api/reply', payload, 30000, state.controller);
-
-    task.then(function (data) {
-      if (data.lastMessage && !msg) {
-        $('wmMsg').value = String(data.lastMessage).slice(0, 300);
-      }
-      if (data.extractedChat && !context) {
-        $('wmContext').value = String(data.extractedChat).slice(0, 4000);
+          return post('/api/vision', payload, VISION_TIMEOUT_MS, state.controller);
+        });
+      } else {
+        task = post('/api/reply', payload, REPLY_TIMEOUT_MS, state.controller);
       }
 
-      var read = String(data.read || '').trim();
-      var tip = String(data.tip || '').trim();
-      if (read || tip) {
-        $('wmRead').textContent = read || 'Her vibe is in focus';
-        $('wmTip').textContent = tip;
-        $('wmReadPanel').classList.remove('hidden');
-      }
+      task.then(function (data) {
+        if (myRun !== state.runSeq) return;
+        if (data.lastMessage && !msg) {
+          $('wmMsg').value = String(data.lastMessage).slice(0, 300);
+        }
+        if (data.extractedChat && !context) {
+          $('wmContext').value = String(data.extractedChat).slice(0, 4000);
+        }
 
-      var meta = vibe + ' · boldness ' + bold + '/5';
-      state.lastReplies = (data.replies || []).map(String);
-      var copyAll = $('wmCopyAll');
-      if (copyAll) copyAll.classList.toggle('hidden', state.lastReplies.length < 2);
-      var threadEl = $('wmThread');
-      if (threadEl) {
-        var t = window.RizzEngine.detectThreadState(context || ($('wmContext').value || ''), msg);
-        threadEl.textContent = t && t.stage ? 'ARC ' + t.stage.toUpperCase().replace('_', ' ') + (t.callbacks && t.callbacks.length ? ' · CALLBACKS: ' + t.callbacks.join(', ').toUpperCase().slice(0, 60) : '') : '';
-        threadEl.classList.toggle('hidden', !t || !t.stage || t.stage === 'banter' && !(t.callbacks && t.callbacks.length));
-      }
-      renderCards($('wmReplies'), data.replies, {
-        badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'], meta: meta, vibes: data.vibes || [], metaList: Array.isArray(data.meta) ? data.meta : null
-      });
-      renderCards($('wmOpeners'), data.openers, {
-        badges: ['BEST OPENER', 'OPENER #2', 'OPENER #3'], meta: 'personalized to her chat'
-      });
-      renderCards($('wmComebacks'), data.comebacks, {
-        badges: ['COMEBACK #1', 'COMEBACK #2'], meta: 'witty & bold'
-      });
-      renderMeter(data.interest);
-      $('wmReroll').classList.remove('hidden');
-      status('Done — every line is tailored to her message ✨', '');
-      hideActions();
-      if (window.innerWidth < 1080 && $('wmReplies').scrollIntoView) {
-        setTimeout(function () {
-          try { $('wmReadPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-          catch (eScroll) { $('wmReadPanel').scrollIntoView(); }
-        }, 120);
-      }
-    }).catch(function (err) {
-      state.lastReplies = [];
-      var ca2 = $('wmCopyAll');
-      if (ca2) ca2.classList.add('hidden');
+        var read = String(data.read || '').trim();
+        var tip = String(data.tip || '').trim();
+        if (read || tip) {
+          $('wmRead').textContent = read || 'Her vibe is in focus';
+          $('wmTip').textContent = tip;
+          $('wmReadPanel').classList.remove('hidden');
+        }
 
-      /* User cancelled: never nag, just reset quietly. */
-      if (state.cancelled) {
-        empty($('wmReplies'), 'Cancelled', 'Hit Get Rizz when you are ready.');
+        var meta = vibe + ' · boldness ' + bold + '/5';
+        state.lastReplies = (data.replies || []).map(String);
+        var copyAll = $('wmCopyAll');
+        if (copyAll) copyAll.classList.toggle('hidden', state.lastReplies.length < 2);
+        var threadEl = $('wmThread');
+        if (threadEl) {
+          var t = window.RizzEngine.detectThreadState(context || ($('wmContext').value || ''), msg);
+          threadEl.textContent = t && t.stage ? 'ARC ' + t.stage.toUpperCase().replace('_', ' ') + (t.callbacks && t.callbacks.length ? ' · CALLBACKS: ' + t.callbacks.join(', ').toUpperCase().slice(0, 60) : '') : '';
+          threadEl.classList.toggle('hidden', !t || !t.stage || t.stage === 'banter' && !(t.callbacks && t.callbacks.length));
+        }
+        renderCards($('wmReplies'), data.replies, {
+          badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'], meta: meta, vibes: data.vibes || [], metaList: Array.isArray(data.meta) ? data.meta : null
+        });
+        renderCards($('wmOpeners'), data.openers, {
+          badges: ['BEST OPENER', 'OPENER #2', 'OPENER #3'], meta: 'personalized to her chat'
+        });
+        renderCards($('wmComebacks'), data.comebacks, {
+          badges: ['COMEBACK #1', 'COMEBACK #2'], meta: 'witty & bold'
+        });
+        renderMeter(data.interest);
+        $('wmReroll').classList.remove('hidden');
+        status('Done — every line is tailored to her message ✨', '');
+        hideActions();
+        if (window.innerWidth < 1080 && $('wmReplies').scrollIntoView) {
+          setTimeout(function () {
+            try { $('wmReadPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            catch (eScroll) { $('wmReadPanel').scrollIntoView(); }
+          }, 120);
+        }
+      }).catch(function (err) {
+        if (myRun !== state.runSeq) return;  /* a newer run owns the UI now */
+        if (err && err.stale) return;
+
+        state.lastReplies = [];
+        var ca2 = $('wmCopyAll');
+        if (ca2) ca2.classList.add('hidden');
+
+        /* User cancelled: never nag, just reset quietly. */
+        if (state.cancelled) {
+          empty($('wmReplies'), 'Cancelled', 'Hit Get Rizz when you are ready.');
+          empty($('wmOpeners'), '', '');
+          empty($('wmComebacks'), '', '');
+          return;
+        }
+
+        empty($('wmReplies'), 'Could not generate', 'Check your connection and try again.');
         empty($('wmOpeners'), '', '');
         empty($('wmComebacks'), '', '');
-        return;
-      }
 
-      empty($('wmReplies'), 'Could not generate', 'Check your connection and try again.');
+        var errMsg = String(err && err.message || 'error');
+        if (err && (err.name === 'AbortError' || /aborted|timeout/i.test(errMsg))) {
+          errMsg = 'no response in ' + Math.round((vision ? VISION_TIMEOUT_MS : REPLY_TIMEOUT_MS) / 1000) + 's';
+        }
+        if (err && err.detail) errMsg += ' [' + err.detail + ']';
+
+        if (vision) {
+          /* Screenshot path failed (timeout / 5xx / provider): fall back
+             IMMEDIATELY — text engine when we have words, local engine
+             otherwise. Skeletons never get to hang. */
+          var msgNow = $('wmMsg').value.trim();
+          if (msgNow) {
+            status('Screenshot engine: ' + errMsg + ' — using the text engine instead.', 'working');
+            run({ vibe: vibe, bold: bold }, { forceText: true });
+          } else {
+            renderLocalDemo(vibe, bold, msg, context,
+              'Screenshot engine: ' + errMsg + ' — showing local lines. Paste her message as text for live ones.');
+          }
+          return;
+        }
+
+        status('Live engine: ' + errMsg + ' — tap Get Rizz to retry.', 'error');
+        showActions({ retry: true });
+      }).finally(function () {
+        if (myRun !== state.runSeq) return;  /* never reset a newer run */
+        hardReset();
+        setBusy(false);
+      });
+    } catch (syncErr) {
+      /* A synchronous bug must NEVER leave the UI locked — an undeclared
+         variable once froze the timer at Working… 100s+ in production. */
+      if (myRun !== state.runSeq) return;
+      var sMsg = String(syncErr && syncErr.message || 'unknown error');
+      hardReset('Engine error: ' + sMsg + ' — hit Get Rizz to retry.', 'error');
+      empty($('wmReplies'), 'Could not generate', 'Hit Get Rizz to try again.');
       empty($('wmOpeners'), '', '');
       empty($('wmComebacks'), '', '');
-
-      var msgNow = $('wmMsg').value.trim();
-      if (isVisionRun()) {
-        /* Screenshot path failed (timeout / size / provider) — offer the
-           one-click text-only fallback instead of stuck skeletons. */
-        status(
-          'Screenshot engine: ' + (err.message || 'error') + (err.detail ? ' [' + err.detail + ']' : '') +
-          (msgNow ? ' — send it as text instead.' : ' — paste her last message and send as text.'),
-          'error'
-        );
-        showActions({ retry: true, textFallback: true });
-        return;
-      }
-      status('Live engine: ' + (err.message || 'error') + (err.detail ? ' [' + err.detail + ']' : '') + ' — tap Get Rizz to retry.', 'error');
       showActions({ retry: true });
-    }).finally(function () {
-      stopTimer();
-      setBusy(false);
-    });
+    }
   }
 
   /* ---------- bindings ---------- */
@@ -496,7 +615,7 @@
     var img = new Image();
     img.onload = function () {
       try {
-        var maxDim = 1280;
+        var maxDim = 960;
         var scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
         var w = Math.max(1, Math.round(img.naturalWidth * scale));
         var h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -509,7 +628,7 @@
           ctx.fillRect(Math.round(r.x * w), Math.round(r.y * h), Math.ceil(r.w * w), Math.ceil(r.h * h));
         });
         try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (e2) { /* ignore */ }
-        state.redactedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        state.redactedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
         status('Redaction applied — the AI only sees the covered image.', '');
       } catch (e3) { state.redactedDataUrl = ''; }
     };
