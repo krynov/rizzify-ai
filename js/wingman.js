@@ -16,7 +16,7 @@
   var toast = window.RizzShared.toast;
   var copyText = function (txt) { window.RizzShared.copyText(txt, 'Copied — go send it'); };
 
-  var post = function (path, body, timeoutMs) { return window.RizzShared.apiPost(path, body, timeoutMs || 90000); };
+  var post = function (path, body, timeoutMs, externalCtl) { return window.RizzShared.apiPost(path, body, timeoutMs || 90000, externalCtl); };
 
   function status(text, cls) {
     var el = $('wmStatus');
