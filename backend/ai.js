@@ -75,7 +75,7 @@ async function callGemini(cfg, prompt, image) {
   /* Fast config: vision runs get a tighter token cap (the JSON reply is
      small) and every attempt runs under a hard abort deadline so a hung
      provider surfaces as a quick 504 instead of a platform timeout. */
-  const tokenCap = image ? 3072 : 8192;
+  const tokenCap = image ? 2048 : 8192;
   const attempts = [
     /* 1) thinking off + generous headroom — fastest, most reliable */
     { temperature: 0.95, maxOutputTokens: tokenCap, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
@@ -85,8 +85,12 @@ async function callGemini(cfg, prompt, image) {
     { temperature: 0.85, maxOutputTokens: Math.min(4096, tokenCap), responseMimeType: 'application/json' }
   ];
 
-  const PER_ATTEMPT_MS = parseInt(process.env.AI_ATTEMPT_TIMEOUT_MS || '26000', 10);
-  const DEADLINE_MS = parseInt(process.env.AI_DEADLINE_MS || '32000', 10);
+  const PER_ATTEMPT_BASE = parseInt(process.env.AI_ATTEMPT_TIMEOUT_MS || '26000', 10);
+  const DEADLINE_BASE = parseInt(process.env.AI_DEADLINE_MS || '32000', 10);
+  /* Vision runs must answer inside the client's 12s ceiling: a clean 504
+     from us beats a silent browser-side abort. */
+  const PER_ATTEMPT_MS = image ? Math.min(PER_ATTEMPT_BASE, 10000) : PER_ATTEMPT_BASE;
+  const DEADLINE_MS = image ? Math.min(DEADLINE_BASE, 10500) : DEADLINE_BASE;
   const startedAt = Date.now();
 
   let lastError = null;
@@ -157,7 +161,7 @@ async function callOpenAI(cfg, prompt, image) {
         { role: 'user', content: userParts }
       ]
     })
-  });
+  }, image ? 10000 : 26000);
 
   const text = data && data.choices && data.choices[0] && data.choices[0].message
     ? data.choices[0].message.content : '';
