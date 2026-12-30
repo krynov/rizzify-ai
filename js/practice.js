@@ -25,6 +25,7 @@ window.RizzPractice = (function () {
       boundary: ["thank you for understanding 🥺 you're sweet", 'okay... that was actually thoughtful 🙂'],
       fallback: ['{topic}? okay now i\'m curious, tell me more about that', "wait, {topic}?? that's actually interesting, go on"],
       askBack: ["okay now you — honestly, how's your day been?", 'tell me one fun thing from your day'],
+      dry: ['hmm okay 🙂', 'acha... aur sunao?', "that's it? 🙂 tell me something real", 'okay 😌'],
       mods: { desperate: -4 }
     },
     savage: {
@@ -38,6 +39,7 @@ window.RizzPractice = (function () {
       boundary: ['hmm. respectful. noted 😏', 'okay that was actually decent of you'],
       fallback: ['{topic}?? bold topic. i\'m listening 😏', 'okay {topic}... continue, this better be good'],
       askBack: ["your turn. say something actually interesting", "and? that's all you've got?"],
+      dry: ["'k'? wow, riveting 😏", 'that all you got?', 'hmm. try again 😏', 'cool story. needs a plot 😏'],
       mods: { joke: 4, boring: -4, desperate: -2 }
     },
     busy: {
@@ -51,6 +53,7 @@ window.RizzPractice = (function () {
       boundary: ['thank you, appreciate it 🙂 back to work but talk soon', 'okay that actually means a lot, thank you'],
       fallback: ['{topic} — give me the short version, i\'m multitasking', 'hm {topic}... okay quick version?'],
       askBack: ['okay i have to jump back to work in a bit, tell me fast', "quick one — what's new with you?"],
+      dry: ['k — busy rn', 'okay. text me something worth reading 🙂', 'hmm, in a meeting, make it quick'],
       mods: { boundary: 5, desperate: -6, question: 2 }
     },
     shy: {
@@ -64,6 +67,7 @@ window.RizzPractice = (function () {
       boundary: ["thank you... that's kind 🙂", 'okay... thank you for understanding'],
       fallback: ['{topic}... oh that\'s nice, tell me more?', 'really? {topic} sounds fun... go on 🙂'],
       askBack: ["um... can i ask what you do? i mean, if that's okay", "what about you? if you don't mind me asking"],
+      dry: ['oh... okay 🙂', 'hmm... i see', 'okay... 🙂'],
       mods: { compliment: 3, desperate: -7, joke: -2 }
     }
   };
@@ -114,6 +118,15 @@ window.RizzPractice = (function () {
     var playful = /(haha|lol|😂|😏|obviously|obv|kinda|maybe|proving|challenge|test pass|deal)/.test(t);
     var confident = String(text || '').trim().length > 0 && String(text || '').trim().length < 120 && !needy;
     return { pass: (playful && confident && !overlong) || (confident && !overlong && !needy), needy: needy, overlong: overlong };
+  }
+
+  function isDryUserMessage(text) {
+    var t = String(text || '').trim();
+    if (!t) return true;
+    var words = t.split(/\s+/).filter(Boolean);
+    if (words.length <= 2 && t.length <= 18) return true;
+    if (/^\s*(k+|ok+|okay|hmm+|hm+|lol+|lmao|acha|achha|theek|thik|fine|idk|oh|ohh+|nice|cool|kasi ho|kya kar rahi|kya kr rahi|kia|kiya|nothing|nthg|pata nahi|dont know)\s*[.!?]*\s*$/i.test(t)) return true;
+    return false;
   }
 
   var STOP = {};
@@ -175,7 +188,8 @@ window.RizzPractice = (function () {
       lastReply: greeting,
       pendingReply: null,
       lastUserAt: 0,
-      awaiting: false
+      awaiting: false,
+      history: [{ from: 'her', text: greeting }]
     };
   }
 
@@ -242,15 +256,23 @@ window.RizzPractice = (function () {
     state.stage = stageOf(state.interest);
 
     var topic = topicOf(userText);
-    var bank = p.banks && p.banks[kind] ? p.banks[kind] : p[kind];
-    if (!bank || !bank.length) bank = p.fallback;
-    var text = fill(pick(bank), topic);
+    var dryMode = kind === 'fallback' && (isDryUserMessage(userText) || !topic);
+    var bank;
+    if (dryMode) {
+      bank = p.dry && p.dry.length ? p.dry : p.fallback;
+    } else {
+      bank = p.banks && p.banks[kind] ? p.banks[kind] : p[kind];
+      if (!bank || !bank.length) bank = p.fallback;
+    }
+    var text = dryMode ? pick(bank) : fill(pick(bank), topic);
     var guard = 0;
     while (text === state.lastReply && guard < 3) { text = fill(pick(bank), topic); guard++; }
     state.lastReply = text;
     if (kind === 'question' && state.interest >= 55) text += ' ' + pick(p.askBack);
 
-    var feedback = FEEDBACK[kind] || FEEDBACK.fallback;
+    var feedback = dryMode
+      ? 'Dry message, dry reply — give her something specific to bite on.'
+      : (FEEDBACK[kind] || FEEDBACK.fallback);
     if (String(userText || '').split(/\s+/).filter(Boolean).length > 45) {
       feedback += ' (Also: that message was very long — keep it light.)';
     }

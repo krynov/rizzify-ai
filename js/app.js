@@ -61,7 +61,7 @@
     if (!dot || !txt) return;
     if (aiState.live) {
       dot.classList.remove('demo'); dot.classList.add('live');
-      txt.textContent = 'Live mode active';
+      txt.textContent = 'Adaptive response engine active';
     } else if (aiState.checked) {
       dot.classList.add('demo'); dot.classList.remove('live');
       txt.textContent = 'Demo mode';
@@ -795,6 +795,8 @@
     var text = (raw || '').trim();
     if (!text || !practiceState) return;
     practiceBubble('user', text);
+    practiceState.history.push({ from: 'user', text: text });
+    practiceState.history = practiceState.history.slice(-16);
 
     /* Delayed mode: sending while her reply is pending = double-texting. */
     if (practiceState.mode === 'delayed' && practiceState.awaiting) {
@@ -816,25 +818,64 @@
     practiceState.awaiting = true;
     var typing = practiceBubble('her', '');
     typing.querySelector('.bubble-body').innerHTML = '<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>';
-    var delay = practiceState.mode === 'delayed' ? (2200 + Math.floor(Math.random() * 1800)) : 700;
+    var delay = practiceState.mode === 'delayed' ? (2200 + Math.floor(Math.random() * 1800)) : (aiState.live ? 350 : 700);
+
     setTimeout(function () {
-      var res = window.RizzPractice.reply(practiceState, text);
-      practiceState.awaiting = false;
-      typing.querySelector('.bubble-body').textContent = res.reply;
-      setPracticeRing(res.interest);
-      $('practiceStage').textContent = res.stage;
-      var fb = $('practiceFeedback');
-      fb.innerHTML = '';
-      var d = document.createElement('span');
-      d.className = 'fb-delta ' + (res.delta >= 0 ? 'pos' : 'neg');
-      d.textContent = (res.delta >= 0 ? '+' : '') + res.delta;
-      fb.appendChild(d);
-      fb.appendChild(document.createTextNode(' ' + res.feedback));
-      var btn = $('practiceToGenerator');
-      btn.classList.remove('hidden');
-      btn.dataset.text = res.reply;
-      var log = $('practiceMsgs');
-      log.scrollTop = log.scrollHeight;
+      function done(res) {
+        practiceState.awaiting = false;
+        typing.querySelector('.bubble-body').textContent = res.reply;
+        practiceState.history.push({ from: 'her', text: res.reply });
+        practiceState.history = practiceState.history.slice(-16);
+        var interest = (typeof res.interest === 'number')
+          ? Math.max(5, Math.min(95, res.interest))
+          : Math.max(5, Math.min(95, practiceState.interest + (res.delta || 0)));
+        practiceState.interest = interest;
+        practiceState.stage = res.stage || window.RizzPractice.stageOf(interest);
+        setPracticeRing(practiceState.interest);
+        $('practiceStage').textContent = practiceState.stage;
+        var fb = $('practiceFeedback');
+        fb.innerHTML = '';
+        var d = document.createElement('span');
+        d.className = 'fb-delta ' + (res.delta >= 0 ? 'pos' : 'neg');
+        d.textContent = (res.delta >= 0 ? '+' : '') + res.delta;
+        fb.appendChild(d);
+        fb.appendChild(document.createTextNode(' ' + (res.feedback || 'Watch her energy and keep the specifics coming.')));
+        var btn = $('practiceToGenerator');
+        btn.classList.remove('hidden');
+        btn.dataset.text = res.reply;
+        var log = $('practiceMsgs');
+        log.scrollTop = log.scrollHeight;
+      }
+
+      /* Live sparring: the model plays her, fully aware of persona, mode,
+         interest score and the running conversation. Local engine is only
+         a fallback when the API is down — never a parrot. */
+      if (aiState.live) {
+        apiPost('/api/practice', {
+          persona: practiceState.persona,
+          mode: practiceState.mode,
+          name: practiceState.name,
+          interest: practiceState.interest,
+          messages: practiceState.history.slice(-14)
+        }, 45000)
+          .then(function (data) {
+            if (!data || !data.reply || !String(data.reply).trim()) throw new Error('empty reply');
+            done({
+              reply: String(data.reply),
+              delta: (typeof data.delta === 'number') ? data.delta : 0,
+              feedback: String(data.feedback || ''),
+              interest: (typeof data.interest === 'number') ? data.interest : null,
+              stage: data.stage
+            });
+          })
+          .catch(function () {
+            done(window.RizzPractice.reply(practiceState, text));
+          });
+      } else {
+        setTimeout(function () {
+          done(window.RizzPractice.reply(practiceState, text));
+        }, 250);
+      }
     }, delay);
   }
   $('practiceStart').addEventListener('click', startPractice);
@@ -1023,7 +1064,7 @@
       updateAiBadge();
       if (!data || !data.live) {
         var txt = $('aiStatusText');
-        if (txt && !aiState.live) txt.textContent = 'Demo mode — server not found';
+        if (txt && !aiState.live) txt.textContent = 'Demo engine — server not reachable';
       }
     });
   })();

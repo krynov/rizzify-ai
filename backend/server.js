@@ -355,6 +355,38 @@ async function handleApi(req, res, pathname) {
       return sendJSON(res, 200, { ok: true, provider: result.provider, model: result.model, results: results });
     }
 
+    if (pathname === '/api/practice') {
+      const persona = vEnum(body.persona, ['sweet', 'savage', 'busy', 'shy'], 'sweet');
+      const mode = vEnum(body.mode, ['normal', 'dry', 'delayed', 'test'], 'normal');
+      const name = vStr(body.name, 40) || 'Sarah';
+      const interest = vInt(body.interest, 5, 95, 46);
+      const msgs = (Array.isArray(body.messages) ? body.messages : [])
+        .filter(function (m) { return m && typeof m === 'object'; })
+        .map(function (m) { return { from: m.from === 'her' ? 'her' : 'user', text: vStr(m.text, 600) }; })
+        .filter(function (m) { return m.text; })
+        .slice(-14);
+      if (!msgs.length) return sendJSON(res, 400, { ok: false, error: 'Say something to her first.' });
+
+      prompt = prompts.buildPractice({ persona: persona, mode: mode, name: name, interest: interest, messages: msgs });
+      result = await callAI(prompt, null);
+
+      const delta = vInt(result.data.delta, -15, 15, 0);
+      const nextInterest = vInt((parseInt(String(result.data.interest), 10) || (interest + delta)), 5, 95, interest);
+      const stage = vEnum(
+        String(result.data.stage || '').trim(),
+        ['Getting to know', 'Talking', 'Warming up', 'Flirty zone'],
+        nextInterest < 35 ? 'Getting to know' : nextInterest < 60 ? 'Talking' : nextInterest < 80 ? 'Warming up' : 'Flirty zone'
+      );
+      return sendJSON(res, 200, {
+        ok: true, provider: result.provider, model: result.model,
+        reply: String(result.data.reply || '').slice(0, 600),
+        delta: delta,
+        feedback: String(result.data.feedback || '').slice(0, 300),
+        stage: stage,
+        interest: nextInterest
+      });
+    }
+
     if (pathname === '/api/analyze') {
       prompt = prompts.buildAnalyze({
         msg: vStr(body.msg, 1500),

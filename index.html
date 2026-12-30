@@ -46,7 +46,7 @@
       </div>
       <button class="btn-soft" id="installBtn">Install on Phone</button>
       <button class="btn-soft wide palette-btn" id="paletteBtn">Search &amp; Commands (Ctrl+K)</button>
-      <div class="side-note">Add your key to enable live mode.<br>Demo mode works without one.</div>
+      <div class="side-note">Adaptive response engine — live mode needs a key.<br>Demo mode works without one.</div>
     </div>
   </aside>
 
@@ -533,16 +533,15 @@
 <!-- SETUP MODAL -->
 <div class="modal-bg" id="aiModal">
   <div class="modal">
-    <h3>Go Live — Add Your Key</h3>
+    <h3>Go Live — Engine Key</h3>
     <ol>
-      <li>Open Google's developer console page: <b>aistudio.google.com/apikey</b></li>
-      <li>Click <b>Create API key</b> and copy the key</li>
+      <li>Get a free engine key from <b>aistudio.google.com/apikey</b></li>
       <li>Create a <b>backend/.env</b> file in the project (copy <b>backend/.env.example</b>) and add:<br>
         <code class="setup-code">GEMINI_API_KEY=paste-your-key-here</code></li>
       <li>Restart the server: <b>node backend/server.js</b></li>
-      <li>Refresh the page — the sidebar will show <b class="txt-green">Live mode active</b></li>
+      <li>Refresh the page — the sidebar will show <b class="txt-green">Adaptive response engine active</b></li>
     </ol>
-    <p class="setup-note">Your key stays only on the backend server (`.env`) — it is never sent to the browser. An OpenAI key works too: <b class="txt-white">OPENAI_API_KEY=sk-...</b></p>
+    <p class="setup-note">Your key stays only on the backend server (<code>.env</code>) — it is never sent to the browser.</p>
     <button class="btn-primary wide" id="aiClose">Got It</button>
   </div>
 </div>
