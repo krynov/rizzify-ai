@@ -447,7 +447,7 @@
     var note = document.querySelector('.side-note');
     if (d && d.live) {
       if (setup) setup.classList.add('hidden');
-      if (note) note.textContent = 'Live AI engine connected. Screenshots and replies are powered by Gemini.';
+      if (note) note.textContent = 'Adaptive response engine active — screenshots and replies are handled server-side.';
     } else {
       if (setup) setup.classList.remove('hidden');
       if (note) note.textContent = 'Add your key to enable live mode. Demo mode works without one.';

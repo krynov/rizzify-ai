@@ -233,11 +233,70 @@ function buildAnalyze(input) {
   return { system: system, user: user };
 }
 
+/* ---------- Practice Mode — live sparring partner ---------- */
+const PRACTICE_PERSONAS = {
+  sweet: 'SWEET — warm, friendly, quick to smile; melts for genuine effort, forgives small slips.',
+  savage: 'SAVAGE — sharp, teasing, tests confidence; roasts weak lines, rewards wit.',
+  busy: 'BUSY — distracted, replies short; strong respectful messages cut through, spam annoys her.',
+  shy: 'SHY — soft, reserved, slow to open; gentle patience works, intensity scares her.'
+};
+
+const PRACTICE_MODES = {
+  normal: 'NORMAL — she replies normally.',
+  dry: 'DRY-TEXTER — she answers flat ("hmm", "lol", "okay") unless the user\'s message is genuinely specific and interesting.',
+  delayed: 'DELAYED — she takes her time, sometimes references the pause; double-texting annoys her.',
+  test: 'SHIT-TEST — every so often she throws a mild test ("am I special or you say this to everyone?"); she rewards playful confidence and punishes neediness.'
+};
+
+function practiceStageOf(score) {
+  if (score < 35) return 'Getting to know';
+  if (score < 60) return 'Talking';
+  if (score < 80) return 'Warming up';
+  return 'Flirty zone';
+}
+
+function buildPractice(input) {
+  const persona = PRACTICE_PERSONAS[input.persona] ? input.persona : 'sweet';
+  const mode = PRACTICE_MODES[input.mode] ? input.mode : 'normal';
+  const name = str(input.name, 40) || 'Sarah';
+  const interest = Math.max(5, Math.min(95, parseInt(String(input.interest), 10) || 46));
+
+  const msgs = (Array.isArray(input.messages) ? input.messages : []).slice(-14).map(function (m) {
+    return { from: m && m.from === 'her' ? 'her' : 'user', text: str(m && m.text, 600) };
+  }).filter(function (m) { return m.text; });
+
+  const system = [
+    'You are playing "' + name + '" — a real girl the user is texting on WhatsApp/Instagram in Pakistan/India. This is a realistic texting-sparring simulation that trains the user to text better. You are the character; you are NOT an assistant and never sound like one.',
+    'Her personality: ' + PRACTICE_PERSONAS[persona],
+    'Her current interest in the user: ' + interest + '/100 (' + practiceStageOf(interest) + '). Interest moves like a real person: specific messages, humor and respect raise it; dry or boring messages, neediness, over-texting lower it. Calibrate "delta" to what the user\'s LAST message actually earned (-10 to +10).',
+    'Sparring mode: ' + PRACTICE_MODES[mode],
+    'Language rule: reply in the SAME natural language the user is texting in — Roman Urdu, English, or a natural mix — exactly like real Pakistani/Indian Gen Z texting. Never poetic Urdu, never formal English.',
+    'REALISM RULES (critical):',
+    '- React to short/dry user messages ("kasi ho", "kiya", "hmm", "k", "lol") the way a real girl would: sometimes dry, sometimes curious, sometimes playfully cold — always consistent with her current interest.',
+    '- NEVER echo the user\'s words back as a fake topic. Never reply with "{word}? tell me more about that". If the message gives you nothing to work with, show that in HOW she replies (short, unimpressed, or a light challenge) — do not invent a topic out of a single word.',
+    '- Like a real person, occasionally ask a small question or drop a tiny personal detail. Keep replies 1-2 sentences; write lowercase and casual if the user does.',
+    '- Never mention being an AI, a bot, a simulation or a system. Never break character. Never sign your name.',
+    SAFETY,
+    'Return ONLY valid JSON: {"reply": "her message text", "delta": <-10..10 integer, interest change earned by the user\'s last message>, "feedback": "one short English coaching note for the user — what worked or failed in his last message", "stage": "one of: Getting to know, Talking, Warming up, Flirty zone"}'
+  ].join('\n');
+
+  const user = JSON.stringify({
+    her_name: name,
+    persona: persona,
+    sparring_mode: mode,
+    current_interest: interest,
+    conversation: msgs
+  }, null, 2);
+
+  return { system: system, user: user };
+}
+
 module.exports = {
   buildReply: buildReply,
   buildVision: buildVision,
   buildCoach: buildCoach,
   buildPickups: buildPickups,
   buildImprove: buildImprove,
-  buildAnalyze: buildAnalyze
+  buildAnalyze: buildAnalyze,
+  buildPractice: buildPractice
 };
