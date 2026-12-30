@@ -337,3 +337,76 @@ body{background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px
 .wm-read-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14.5px}
 .wm-read-tag{font-size:10px;font-weight:900;letter-spacing:1px;background:#FF5C39;color:#fff;padding:4px 9px;border-radius:99px}
 .wm-read p{color:var(--muted);font-size:13px;margin-top:7px;line-height:1.55}
+
+/* ============================================================
+   POLISH LAYER — Plug AI-grade finishing (vibe pills, copy-all,
+   focus states, card motion). Appended by upgrade, self-contained.
+   ============================================================ */
+
+.vibe-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 46, 136, 0.35);
+  background: rgba(255, 46, 136, 0.10);
+  color: #ff9ec4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.panel-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.copy-all {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-dim, #b8b0c8);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.copy-all:hover {
+  background: rgba(255, 46, 136, 0.14);
+  border-color: rgba(255, 46, 136, 0.4);
+  color: #fff;
+}
+.copy-all.hidden { display: none; }
+
+.result-card {
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.result-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 46, 136, 0.35);
+  box-shadow: 0 12px 32px -14px rgba(255, 46, 136, 0.35);
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid rgba(255, 46, 136, 0.55);
+  outline-offset: 2px;
+}
+
+.wm-go, .btn-primary {
+  letter-spacing: 0.02em;
+}
+
+.view.active h2:first-letter,
+#view-wingman h2 { letter-spacing: -0.01em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .result-card, .copy-all, .vibe-pill { transition: none !important; animation: none !important; }
+}

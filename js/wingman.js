@@ -11,7 +11,7 @@
   var $wm = $('view-wingman');
   if (!$wm) return;
 
-  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false };
+  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [] };
 
   function toast(msg) {
     var t = $('toast');
@@ -51,6 +51,7 @@
             if (!r.ok || data.ok === false) {
               var e = new Error(data.message || data.error || ('HTTP ' + r.status));
               e.status = r.status;
+              if (data.detail) e.detail = String(data.detail).slice(0, 160);
               throw e;
             }
             return data;
@@ -155,9 +156,17 @@
       badge.className = 'r-badge' + (idx === 0 ? '' : ' plain');
       var labels = opts.badges || [];
       badge.textContent = labels[idx] || ('OPTION ' + (idx + 1));
+      top.appendChild(badge);
+      var vibeTag = (opts.vibes && opts.vibes[idx] ? String(opts.vibes[idx]) : '').trim();
+      if (vibeTag) {
+        var pill = document.createElement('span');
+        pill.className = 'vibe-pill';
+        pill.textContent = vibeTag;
+        top.appendChild(pill);
+      }
       var meta = document.createElement('span'); meta.className = 'r-label';
       meta.textContent = opts.meta || '';
-      top.appendChild(badge); top.appendChild(meta);
+      top.appendChild(meta);
 
       var p = document.createElement('p'); p.className = 'r-text'; p.textContent = currentText;
       var actions = document.createElement('div'); actions.className = 'r-actions';
@@ -262,8 +271,11 @@
       }
 
       var meta = vibe + ' · boldness ' + bold + '/5';
+      state.lastReplies = (data.replies || []).map(String);
+      var copyAll = $('wmCopyAll');
+      if (copyAll) copyAll.classList.toggle('hidden', state.lastReplies.length < 2);
       renderCards($('wmReplies'), data.replies, {
-        badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'], meta: meta
+        badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'], meta: meta, vibes: data.vibes || []
       });
       renderCards($('wmOpeners'), data.openers, {
         badges: ['BEST OPENER', 'OPENER #2', 'OPENER #3'], meta: 'personalized to her chat'
@@ -274,11 +286,20 @@
       renderMeter(data.interest);
       $('wmReroll').classList.remove('hidden');
       status('Done — every line is tailored to her message ✨', '');
+      if (window.innerWidth < 1080 && $('wmReplies').scrollIntoView) {
+        setTimeout(function () {
+          try { $('wmReadPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+          catch (eScroll) { $('wmReadPanel').scrollIntoView(); }
+        }, 120);
+      }
     }).catch(function (err) {
+      state.lastReplies = [];
+      var ca2 = $('wmCopyAll');
+      if (ca2) ca2.classList.add('hidden');
       empty($('wmReplies'), 'Could not generate', 'Check your connection and try again.');
       empty($('wmOpeners'), '', '');
       empty($('wmComebacks'), '', '');
-      status('Live engine: ' + (err.message || 'error') + ' — tap Get Rizz to retry.', 'error');
+      status('Live engine: ' + (err.message || 'error') + (err.detail ? ' [' + err.detail + ']' : '') + ' — tap Get Rizz to retry.', 'error');
     }).finally(function () {
       state.busy = false;
       $('wmGo').disabled = false;
@@ -328,6 +349,14 @@
   });
 
   $('wmGo').addEventListener('click', function () { run(); });
+
+  var wmCopyAll = $('wmCopyAll');
+  if (wmCopyAll) {
+    wmCopyAll.addEventListener('click', function () {
+      if (!state.lastReplies.length) return;
+      copyText(state.lastReplies.join('\n\n'));
+    });
+  }
   $$('#wmReroll .chip').forEach(function (b) {
     b.addEventListener('click', function () {
       var mode = b.dataset.mode;

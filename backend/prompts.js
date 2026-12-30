@@ -53,6 +53,17 @@ const EXTRA_FIELDS = [
   '"tip": one short practical English sentence on the user\'s best next move.'
 ].join('\n');
 
+/* Elite coach rules — supplied by the founder, keep verbatim in spirit. */
+const ELITE_RULES = [
+  'STYLE COMMANDMENTS (CRITICAL):',
+  '1. NO AI SLOP: never use cheesy, outdated pickup lines (e.g. "Are you a magician?", "Did it hurt when you fell from heaven?"). Never sound like a formal customer-support bot. No emoji spam, no poster quotes.',
+  '2. MATCH THE VIBE: mirror the texting style you see. If she writes lowercase, short, no punctuation — the replies must be lowercase, brief (1-2 sentences) and the same energy. If she writes long and expressive, longer replies are fine.',
+  '3. PUSH-PULL & CURIOSITY: create playful tension, light teasing or open-ended hooks that make her WANT to reply. Never boring interview questions like "How was your day?".',
+  '4. HINGLISH: for Roman Urdu or mix language, write natural Pakistani/Indian Gen Z Roman Urdu + casual English (Hinglish) exactly like real texting — never heavy poetic Urdu.'
+].join('\n');
+
+const VIBES_FIELD = '"vibes": exactly 3 short 2-word vibe tags for the replies, same order (e.g. "Playful Tease", "Smooth & Direct", "Witty Callback").';
+
 /* ---------- Reply Generator ---------- */
 function buildReply(input) {
   const system = [
@@ -61,10 +72,11 @@ function buildReply(input) {
     vibeLine(input.vibe, input.spicy),
     lengthLine(input.reply_length),
     SAFETY,
-    'Task: write exactly 3 ready-to-send replies for the user to send next. Reply #1 must be the strongest. Make them distinct (different angles), short and natural (1-3 sentences each). Reference specific words from her last message or the chat context, and use the bio detail when it fits. Goal: ' + str(input.goal, 40) + '. Avoid cringe poster-style pickup lines.',
-    'Also produce 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tip:',
+    'Task: write exactly 3 ready-to-send replies for the user to send next. Reply #1 must be the strongest. Each reply must respond DIRECTLY to her exact last words and fit the whole conversation flow. Make them distinct (different angles, not the same joke rewritten), short and natural (1-3 sentences each). Reference specific words from her last message or the chat context, and use the bio detail when it fits. Goal: ' + str(input.goal, 40) + '.',
+    ELITE_RULES,
+    'Also produce 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tag set:',
     EXTRA_FIELDS,
-    'Also estimate her interest from the full context. "read" and "tip" must always be in English. Return ONLY valid JSON: {"replies": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}'
+    'Also estimate her interest from the full context. "read" and "tip" must always be in English. Return ONLY valid JSON: {"replies": ["...", "...", "..."], "vibes": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}'
   ].join('\n');
 
   const user = JSON.stringify({
@@ -88,13 +100,15 @@ function buildVision(input) {
     'Preserve every emoji exactly as shown in the bubbles (for example 🤍 ❤️ 😂 😌) — never replace an emoji with a letter, symbol or word.',
     'Label each bubble by side: right-side bubbles are the user — prefix "Me:". Left-side bubbles are the other person — prefix her name if you can see it in the header or context, otherwise "Her:". Format extractedChat as lines like "Her: ..." then "Me: ...".',
     'Step 2: Identify "lastMessage": the most recent message from the other person (the left side), copied exactly.',
-    'Step 3: Using her last message and the chat you just transcribed, write exactly 3 ready-to-send replies (strongest first), 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tip.',
+    'Step 3: Using her last message and the chat you just transcribed, write exactly 3 ready-to-send replies the USER (right side) can send next (strongest first), 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tip. Every reply must respond directly to her exact last words and match the chat\'s energy.',
     langLine(input.lang),
     vibeLine(input.vibe, input.spicy),
+    ELITE_RULES,
     SAFETY,
     EXTRA_FIELDS,
+    VIBES_FIELD,
     '"read" and "tip" must always be in English.',
-    'Return ONLY valid JSON: {"extractedChat": "...", "lastMessage": "...", "replies": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}. If the screenshot is blurry, extract the readable parts best-effort and leave unclear parts out instead of inventing messages.'
+    'Return ONLY valid JSON: {"extractedChat": "...", "lastMessage": "...", "replies": ["...", "...", "..."], "vibes": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}. If the screenshot is blurry, extract the readable parts best-effort and leave unclear parts out instead of inventing messages.'
   ].join('\n');
 
   const user = 'Extra context from the user: ' + JSON.stringify({
@@ -128,8 +142,9 @@ function buildPickups(input) {
     'You are the opener writer of Rizzify AI. Write exactly 3 fresh opening messages for the given scenario.',
     langLine(input.lang),
     vibeLine(input.vibe, 3),
+    ELITE_RULES,
     SAFETY,
-    'Make them specific: use the topic and bio detail naturally. Short, confident, easy to answer. Reply #1 strongest. No cringe rhyming pickup lines.',
+    'Make them specific: anchor each opener to one concrete detail from the topic, her bio, or her actual words. Short, confident, easy and tempting to answer. Opener #1 strongest. No cringe rhyming pickup lines, no AI slop.',
     'If the user supplies her last message or chat context, tie at least two openers directly to her actual words or interests instead of using generic lines.',
     'Return ONLY valid JSON: {"lines": ["...", "...", "..."]}'
   ].join('\n');

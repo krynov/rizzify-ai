@@ -172,6 +172,7 @@ async function handleApi(req, res, pathname) {
       return sendJSON(res, 200, {
         ok: true, provider: result.provider, model: result.model,
         replies: cleanStrings(result.data.replies, 3),
+        vibes: cleanStrings(result.data.vibes, 3, 40),
         openers: cleanStrings(result.data.openers, 3, 400),
         comebacks: cleanStrings(result.data.comebacks, 2, 400),
         read: String(result.data.read || '').slice(0, 300),
@@ -205,6 +206,7 @@ async function handleApi(req, res, pathname) {
         extractedChat: String(result.data.extractedChat || '').slice(0, 6000),
         lastMessage: String(result.data.lastMessage || '').slice(0, 600),
         replies: cleanStrings(result.data.replies, 3),
+        vibes: cleanStrings(result.data.vibes, 3, 40),
         openers: cleanStrings(result.data.openers, 3, 400),
         comebacks: cleanStrings(result.data.comebacks, 2, 400),
         read: String(result.data.read || '').slice(0, 300),
