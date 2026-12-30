@@ -101,6 +101,67 @@ function cleanStrings(v, maxItems, maxLen) {
     .slice(0, maxItems || 3);
 }
 
+/* ---------- request validation ----------
+   Hand-rolled schema checks (zero dependencies): coerce, clamp and
+   reject before anything reaches the AI layer. Unknown keys are
+   dropped so junk payloads never leak into prompts. */
+const VIBES_ENUM = ['smooth', 'funny', 'romantic', 'savage', 'flirty'];
+const LANG_ENUM = ['english', 'roman', 'mix'];
+const LEN_ENUM = ['short', 'balanced', 'detailed'];
+
+function vStr(v, max) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+}
+function vEnum(v, allowed, fallback) {
+  return allowed.indexOf(v) !== -1 ? v : fallback;
+}
+function vInt(v, lo, hi, fallback) {
+  const n = parseInt(String(v), 10);
+  if (isNaN(n)) return fallback;
+  return Math.max(lo, Math.min(hi, n));
+}
+function validateCommon(body) {
+  return {
+    vibe: vEnum(body.vibe, VIBES_ENUM, 'smooth'),
+    lang: vEnum(body.lang, LANG_ENUM, 'roman'),
+    spicy: vInt(body.spicy, 1, 5, 3),
+    name: vStr(body.name, 60),
+    bio: vStr(body.bio, 500),
+    context: vStr(body.context, 4000),
+    goal: vEnum(body.goal, ['auto', 'get_number', 'keep_chat', 'recover', 'date_plan', 'flirt'], body.goal ? vStr(body.goal, 40) : 'auto')
+  };
+}
+function validateStyleDna(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const dna = {
+    avg_len: vInt(v.avg_len, 0, 60, 0),
+    question_rate: vInt(v.question_rate, 0, 100, 0),
+    emoji_rate: vInt(v.emoji_rate, 0, 100, 0),
+    language_mix: vStr(v.language_mix, 40),
+    top_words: cleanStrings(v.top_words, 6, 24)
+  };
+  if (!dna.avg_len && !dna.top_words.length) return null;
+  return dna;
+}
+function validateThreadState(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const ts = {
+    stage: vEnum(v.stage, ['opener', 'banter', 'recovery', 'dry_reply', 'close'], 'banter'),
+    callbacks: cleanStrings(v.callbacks, 3, 40),
+    note: vStr(v.note, 140)
+  };
+  return ts;
+}
+function validateReplyMeta(v) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 3).map(function (m) {
+    if (!m || typeof m !== 'object') return null;
+    const out = { risk: vInt(m.risk, 0, 100, 0), subtext: vStr(m.subtext, 200), why: vStr(m.why, 200) };
+    return (out.subtext || out.why) ? out : null;
+  }).filter(Boolean);
+}
+
 function sniffImageMime(b64) {
   const s = String(b64 || '').slice(0, 16);
   if (s.indexOf('iVBOR') === 0) return 'image/png';
@@ -167,12 +228,29 @@ async function handleApi(req, res, pathname) {
     let prompt = null, image = null, result;
 
     if (pathname === '/api/reply') {
-      prompt = prompts.buildReply(body);
+      const c = validateCommon(body);
+      const msg = vStr(body.msg, 1500);
+      if (!msg) return sendJSON(res, 400, { ok: false, error: 'Paste her last message first.' });
+      if (!c.context && msg.length < 2) return sendJSON(res, 400, { ok: false, error: 'Message is too short to work with.' });
+      prompt = prompts.buildReply({
+        msg: msg,
+        context: c.context,
+        name: c.name,
+        bio: c.bio,
+        goal: c.goal,
+        vibe: c.vibe,
+        lang: c.lang,
+        spicy: c.spicy,
+        reply_length: vEnum(body.reply_length, LEN_ENUM, 'balanced'),
+        style_dna: validateStyleDna(body.style_dna),
+        thread_state: validateThreadState(body.thread_state)
+      });
       result = await callAI(prompt, null);
       return sendJSON(res, 200, {
         ok: true, provider: result.provider, model: result.model,
         replies: cleanStrings(result.data.replies, 3),
         vibes: cleanStrings(result.data.vibes, 3, 40),
+        meta: validateReplyMeta(result.data.meta),
         openers: cleanStrings(result.data.openers, 3, 400),
         comebacks: cleanStrings(result.data.comebacks, 2, 400),
         read: String(result.data.read || '').slice(0, 300),
@@ -199,7 +277,17 @@ async function handleApi(req, res, pathname) {
         return sendJSON(res, 400, { ok: false, error: 'No valid image found. Please upload a JPG or PNG screenshot.' });
       }
       image = { mimeType: mimeType, data: imageData };
-      prompt = prompts.buildVision(body);
+      const cv = validateCommon(body);
+      prompt = prompts.buildVision({
+        context: cv.context,
+        name: cv.name,
+        goal: cv.goal,
+        vibe: cv.vibe,
+        lang: cv.lang,
+        spicy: cv.spicy,
+        style_dna: validateStyleDna(body.style_dna),
+        thread_state: validateThreadState(body.thread_state)
+      });
       result = await callAI(prompt, image);
       return sendJSON(res, 200, {
         ok: true, provider: result.provider, model: result.model,
@@ -207,6 +295,7 @@ async function handleApi(req, res, pathname) {
         lastMessage: String(result.data.lastMessage || '').slice(0, 600),
         replies: cleanStrings(result.data.replies, 3),
         vibes: cleanStrings(result.data.vibes, 3, 40),
+        meta: validateReplyMeta(result.data.meta),
         openers: cleanStrings(result.data.openers, 3, 400),
         comebacks: cleanStrings(result.data.comebacks, 2, 400),
         read: String(result.data.read || '').slice(0, 300),
@@ -216,7 +305,13 @@ async function handleApi(req, res, pathname) {
     }
 
     if (pathname === '/api/coach') {
-      prompt = prompts.buildCoach(body);
+      const msgs = (Array.isArray(body.messages) ? body.messages : [])
+        .filter(function (m) { return m && typeof m === 'object'; })
+        .map(function (m) { return { role: m.role === 'assistant' ? 'assistant' : 'user', text: vStr(m.text, 1500) }; })
+        .filter(function (m) { return m.text; })
+        .slice(-12);
+      if (!msgs.length) return sendJSON(res, 400, { ok: false, error: 'Tell the coach what is going on first.' });
+      prompt = prompts.buildCoach({ messages: msgs });
       result = await callAI(prompt, null);
       return sendJSON(res, 200, {
         ok: true, provider: result.provider, model: result.model,
@@ -225,7 +320,21 @@ async function handleApi(req, res, pathname) {
     }
 
     if (pathname === '/api/pickups') {
-      prompt = prompts.buildPickups(body);
+      const pc = validateCommon(body);
+      const scenario = vStr(body.scenario, 60);
+      const topic = vStr(body.topic, 200);
+      if (!scenario && !topic) return sendJSON(res, 400, { ok: false, error: 'Pick a scenario or add a topic first.' });
+      prompt = prompts.buildPickups({
+        scenario: scenario || 'instagram',
+        topic: topic,
+        bio: pc.bio,
+        msg: vStr(body.msg, 1500),
+        context: pc.context,
+        vibe: pc.vibe,
+        lang: pc.lang,
+        spicy: pc.spicy,
+        thread_state: validateThreadState(body.thread_state)
+      });
       result = await callAI(prompt, null);
       return sendJSON(res, 200, {
         ok: true, provider: result.provider, model: result.model,
@@ -234,17 +343,23 @@ async function handleApi(req, res, pathname) {
     }
 
     if (pathname === '/api/improve') {
-      prompt = prompts.buildImprove(body);
+      const draft = vStr(body.draft, 1500);
+      if (!draft) return sendJSON(res, 400, { ok: false, error: 'Write your draft reply first.' });
+      const ic = validateCommon(body);
+      prompt = prompts.buildImprove({ draft: draft, vibe: ic.vibe, lang: ic.lang, spicy: ic.spicy });
       result = await callAI(prompt, null);
       const results = (Array.isArray(result.data.results) ? result.data.results : [])
         .filter(function (r) { return r && typeof r.text === 'string' && r.text.trim(); })
-        .map(function (r) { return { label: String(r.label || '✨ Improved').slice(0, 60), text: r.text.trim().slice(0, 1200) }; })
+        .map(function (r) { return { label: String(r.label || 'Improved').slice(0, 60), text: r.text.trim().slice(0, 1200) }; })
         .slice(0, 3);
       return sendJSON(res, 200, { ok: true, provider: result.provider, model: result.model, results: results });
     }
 
     if (pathname === '/api/analyze') {
-      prompt = prompts.buildAnalyze(body);
+      prompt = prompts.buildAnalyze({
+        msg: vStr(body.msg, 1500),
+        context: vStr(body.context, 6000)
+      });
       result = await callAI(prompt, null);
       return sendJSON(res, 200, {
         ok: true, provider: result.provider, model: result.model,

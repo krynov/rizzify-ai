@@ -11,56 +11,12 @@
   var $wm = $('view-wingman');
   if (!$wm) return;
 
-  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [] };
+  var state = { vibe: 'smooth', lang: 'english', bold: 3, file: null, busy: false, lastReplies: [], redactedDataUrl: '' };
 
-  function toast(msg) {
-    var t = $('toast');
-    if (!t) return;
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(t._timer);
-    t._timer = setTimeout(function () { t.classList.remove('show'); }, 2300);
-  }
+  var toast = window.RizzShared.toast;
+  var copyText = function (txt) { window.RizzShared.copyText(txt, 'Copied — go send it'); };
 
-  function copyText(txt) {
-    function done() { toast('Copied — go send it'); }
-    function fallback() {
-      var ta = document.createElement('textarea');
-      ta.value = txt; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); done(); }
-      catch (e) { toast('Copy failed — select the text manually'); }
-      document.body.removeChild(ta);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(done).catch(fallback);
-    } else fallback();
-  }
-
-  function post(path, body, timeoutMs) {
-    return new Promise(function (resolve, reject) {
-      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs || 90000);
-      fetch(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller ? controller.signal : undefined
-      })
-        .then(function (r) {
-          return r.json().catch(function () { return {}; }).then(function (data) {
-            if (!r.ok || data.ok === false) {
-              var e = new Error(data.message || data.error || ('HTTP ' + r.status));
-              e.status = r.status;
-              if (data.detail) e.detail = String(data.detail).slice(0, 160);
-              throw e;
-            }
-            return data;
-          });
-        })
-        .then(function (data) { clearTimeout(timer); resolve(data); })
-        .catch(function (err) { clearTimeout(timer); reject(err); });
-    });
-  }
+  var post = function (path, body, timeoutMs) { return window.RizzShared.apiPost(path, body, timeoutMs || 90000); };
 
   function status(text, cls) {
     var el = $('wmStatus');
@@ -68,56 +24,8 @@
     el.textContent = text || '';
   }
 
-  function parseDataUrl(dataUrl) {
-    var s = String(dataUrl || '');
-    var comma = s.indexOf(',');
-    var head = comma === -1 ? s : s.slice(0, comma);
-    var mime = head.replace(/^data:/i, '').split(';')[0].trim().toLowerCase();
-    if (mime === 'image/jpg') mime = 'image/jpeg';
-    return { mimeType: mime, imageBase64: comma === -1 ? '' : s.slice(comma + 1) };
-  }
-
-  function readFileAsDataURL(file) {
-    return new Promise(function (resolve, reject) {
-      var r = new FileReader();
-      r.onload = function () { resolve(r.result); };
-      r.onerror = reject;
-      r.readAsDataURL(file);
-    });
-  }
-
-  /* Resize + re-encode before upload so big phone screenshots never hit
-     the serverless payload limit. */
-  function imageToUploadPayload(file) {
-    function fallback() {
-      return readFileAsDataURL(file).then(function (dataUrl) {
-        var p = parseDataUrl(dataUrl);
-        if (!p.mimeType) p.mimeType = String(file.type || '').toLowerCase();
-        return p;
-      });
-    }
-    return new Promise(function (resolve) {
-      var url = null;
-      try { url = (window.URL || window.webkitURL).createObjectURL(file); } catch (err) { /* ignore */ }
-      if (!url || typeof Image === 'undefined') { resolve(fallback()); return; }
-      var img = new Image();
-      img.onload = function () {
-        try {
-          var maxDim = 1568;
-          var scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-          var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-          var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
-          var canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (e2) { /* ignore */ }
-          resolve(parseDataUrl(canvas.toDataURL('image/jpeg', 0.85)));
-        } catch (e3) { resolve(fallback()); }
-      };
-      img.onerror = function () { resolve(fallback()); };
-      img.src = url;
-    });
-  }
+  var parseDataUrl = window.RizzShared.parseDataUrl;
+  var imageToUploadPayload = window.RizzShared.imageToUploadPayload;
 
   function skeletons(container) {
     container.innerHTML = '';
@@ -169,6 +77,23 @@
       top.appendChild(meta);
 
       var p = document.createElement('p'); p.className = 'r-text'; p.textContent = currentText;
+      var insight = (opts.metaList && opts.metaList[idx]) ? opts.metaList[idx] : null;
+      if (insight && (insight.why || typeof insight.risk === 'number')) {
+        var insightRow = document.createElement('div'); insightRow.className = 'r-insight';
+        if (typeof insight.risk === 'number') {
+          var riskTag = document.createElement('span');
+          riskTag.className = 'risk-tag' + (insight.risk >= 55 ? ' hot' : insight.risk >= 30 ? ' warm' : ' cool');
+          riskTag.textContent = 'RISK ' + insight.risk;
+          insightRow.appendChild(riskTag);
+        }
+        if (insight.why) {
+          var why = document.createElement('span');
+          why.className = 'why-note';
+          why.textContent = insight.why;
+          insightRow.appendChild(why);
+        }
+        card.appendChild(insightRow);
+      }
       var actions = document.createElement('div'); actions.className = 'r-actions';
       var copyBtn = document.createElement('button');
       copyBtn.className = 'copy-btn'; copyBtn.textContent = 'Copy';
@@ -204,12 +129,17 @@
       $('wmFile').value = '';
       return;
     }
+    state.redact.rects = [];
+    state.redactedDataUrl = '';
+    var clrBtn = $('wmRedactClear');
+    if (clrBtn) clrBtn.classList.add('hidden');
     var reader = new FileReader();
     reader.onload = function (e) {
       $('wmShotImg').src = e.target.result;
       $('wmDrop').classList.add('hidden');
       wrap.classList.remove('hidden');
-      status('Screenshot attached — hit Get Rizz to read it and generate everything.', '');
+      setTimeout(redrawRedact, 60);
+      status('Screenshot attached — cover private parts with Redact, then hit Get Rizz.', '');
     };
     reader.readAsDataURL(state.file);
   }
@@ -237,16 +167,18 @@
     skeletons($('wmOpeners'));
     skeletons($('wmComebacks'));
 
-    var payload = {
-      msg: msg,
-      context: context,
-      vibe: vibe,
-      lang: state.lang,
-      spicy: bold,
-      reply_length: 'balanced'
-    };
+    var thread = window.RizzEngine.detectThreadState(context, msg);
+    payload.reply_length = 'balanced';
+    payload.thread_state = thread || undefined;
+    payload.style_dna = window.RizzStyleDNA || undefined;
 
-    var task = state.file
+    var task = state.redactedDataUrl
+      ? Promise.resolve(parseDataUrl(state.redactedDataUrl)).then(function (img) {
+          payload.imageBase64 = img.imageBase64 || '';
+          payload.mimeType = img.mimeType || 'image/jpeg';
+          return post('/api/vision', payload, 90000);
+        })
+      : state.file
       ? imageToUploadPayload(state.file).then(function (img) {
           payload.imageBase64 = img.imageBase64 || '';
           payload.mimeType = img.mimeType || 'image/jpeg';
@@ -274,8 +206,14 @@
       state.lastReplies = (data.replies || []).map(String);
       var copyAll = $('wmCopyAll');
       if (copyAll) copyAll.classList.toggle('hidden', state.lastReplies.length < 2);
+      var threadEl = $('wmThread');
+      if (threadEl) {
+        var t = window.RizzEngine.detectThreadState(context || ($('wmContext').value || ''), msg);
+        threadEl.textContent = t && t.stage ? 'ARC ' + t.stage.toUpperCase().replace('_', ' ') + (t.callbacks && t.callbacks.length ? ' · CALLBACKS: ' + t.callbacks.join(', ').toUpperCase().slice(0, 60) : '') : '';
+        threadEl.classList.toggle('hidden', !t || !t.stage || t.stage === 'banter' && !(t.callbacks && t.callbacks.length));
+      }
       renderCards($('wmReplies'), data.replies, {
-        badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'], meta: meta, vibes: data.vibes || []
+        badges: ['BEST REPLY', 'REPLY #2', 'REPLY #3'], meta: meta, vibes: data.vibes || [], metaList: Array.isArray(data.meta) ? data.meta : null
       });
       renderCards($('wmOpeners'), data.openers, {
         badges: ['BEST OPENER', 'OPENER #2', 'OPENER #3'], meta: 'personalized to her chat'
@@ -375,8 +313,136 @@
     }
   });
 
-  /* Keep the sidebar honest about live mode */
-  fetch('/api/health').then(function (r) { return r.json(); }).then(function (d) {
+  /* ---------- REDACTION TOOL ----------
+     Draw charcoal boxes over names, numbers or photos BEFORE the
+     screenshot is uploaded. The upload uses the redacted image only. */
+  state.redact = { active: false, rects: [], drawing: null };
+
+  function redactCanvas() { return $('wmRedactCanvas'); }
+
+  function redactImgBox() {
+    var img = $('wmShotImg');
+    if (!img || !img.naturalWidth) return null;
+    return img.getBoundingClientRect();
+  }
+
+  function redrawRedact() {
+    var cv = redactCanvas();
+    var box = redactImgBox();
+    if (!cv || !box) return;
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(box.width * dpr);
+    cv.height = Math.round(box.height * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, box.width, box.height);
+    ctx.fillStyle = 'rgba(10,10,14,0.94)';
+    state.redact.rects.forEach(function (r) {
+      ctx.fillRect(r.x * box.width, r.y * box.height, r.w * box.width, r.h * box.height);
+    });
+    if (state.redact.drawing) {
+      var d = state.redact.drawing;
+      ctx.fillStyle = 'rgba(255,92,57,0.30)';
+      ctx.fillRect(d.x * box.width, d.y * box.height, d.w * box.width, d.h * box.height);
+    }
+  }
+
+  function composeRedacted() {
+    state.redactedDataUrl = '';
+    if (!state.file || !state.redact.rects.length) return;
+    var url = null;
+    try { url = (window.URL || window.webkitURL).createObjectURL(state.file); } catch (e) { return; }
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var maxDim = 1568;
+        var scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        var w = Math.max(1, Math.round(img.naturalWidth * scale));
+        var h = Math.max(1, Math.round(img.naturalHeight * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        ctx.fillStyle = 'rgb(10,10,14)';
+        state.redact.rects.forEach(function (r) {
+          ctx.fillRect(Math.round(r.x * w), Math.round(r.y * h), Math.ceil(r.w * w), Math.ceil(r.h * h));
+        });
+        try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (e2) { /* ignore */ }
+        state.redactedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        status('Redaction applied — the AI only sees the covered image.', '');
+      } catch (e3) { state.redactedDataUrl = ''; }
+    };
+    img.onerror = function () { try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (e4) { /* ignore */ } };
+    img.src = url;
+  }
+
+  function bindRedact() {
+    var wrap = $('wmShotWrap');
+    var cv = redactCanvas();
+    if (!wrap || !cv) return;
+
+    $('wmRedactBtn').addEventListener('click', function () {
+      state.redact.active = !state.redact.active;
+      wrap.classList.toggle('redacting', state.redact.active);
+      cv.classList.toggle('hidden', !state.redact.active);
+      this.textContent = state.redact.active ? 'Redacting — draw boxes, then Get Rizz' : 'Redact private info';
+      if (!state.redact.active) { state.redact.drawing = null; redrawRedact(); }
+    });
+
+    $('wmRedactClear').addEventListener('click', function () {
+      state.redact.rects = [];
+      state.redactedDataUrl = '';
+      redrawRedact();
+      this.classList.add('hidden');
+      status('Redaction cleared.', '');
+    });
+
+    function relPos(e) {
+      var box = redactImgBox();
+      if (!box) return null;
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - box.top) / box.height))
+      };
+    }
+
+    cv.addEventListener('pointerdown', function (e) {
+      if (!state.redact.active) return;
+      var p = relPos(e); if (!p) return;
+      state.redact.drawing = { x: p.x, y: p.y, w: 0, h: 0 };
+      cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!state.redact.active || !state.redact.drawing) return;
+      var p = relPos(e); if (!p) return;
+      state.redact.drawing.w = p.x - state.redact.drawing.x;
+      state.redact.drawing.h = p.y - state.redact.drawing.y;
+      redrawRedact();
+    });
+    function finishDraw() {
+      if (!state.redact.drawing) return;
+      var d = state.redact.drawing;
+      state.redact.drawing = null;
+      if (Math.abs(d.w) > 0.01 && Math.abs(d.h) > 0.01) {
+        state.redact.rects.push({
+          x: Math.min(d.x, d.x + d.w), y: Math.min(d.y, d.y + d.h),
+          w: Math.abs(d.w), h: Math.abs(d.h)
+        });
+        redrawRedact();
+        composeRedacted();
+        var clr = $('wmRedactClear');
+        if (clr) clr.classList.remove('hidden');
+      } else redrawRedact();
+    }
+    cv.addEventListener('pointerup', finishDraw);
+    cv.addEventListener('pointerleave', function () { if (state.redact.drawing) finishDraw(); });
+    window.addEventListener('resize', function () { if (state.redact.rects.length || state.redact.active) redrawRedact(); });
+  }
+  bindRedact();
+
+  /* Keep the sidebar honest about live mode — shared single-flight health */
+  window.RizzShared.healthSync(function (d) {
     var setup = $('aiSetupBtn');
     var note = document.querySelector('.side-note');
     if (d && d.live) {
@@ -386,5 +452,5 @@
       if (setup) setup.classList.remove('hidden');
       if (note) note.textContent = 'Add your key to enable live mode. Demo mode works without one.';
     }
-  }).catch(function () {});
+  });
 })();

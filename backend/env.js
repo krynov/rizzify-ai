@@ -2,10 +2,12 @@
 /* ============================================================
    RIZZIFY AI — Environment / Config loader
    ------------------------------------------------------------
-   API keys yahan se aati hain:
-   1. asal environment variables (server deploy karte waqt)
-   2. backend/.env file (local development ke liye)
-   Keys kabhi frontend ko nahi bheji jatin — sirf backend use karta hai.
+   Resolution order (first hit wins):
+     1. Real environment variables (Vercel / server deploys)
+     2. backend/.env           — local development
+     3. repo-root .env         — convenience for local runs
+   Keys are parsed once, cached, and are NEVER serialised to
+   the client: /api/health only exposes provider + model names.
    ============================================================ */
 
 const fs = require('fs');
@@ -13,25 +15,43 @@ const path = require('path');
 
 function parseEnvFile(file) {
   const out = {};
-  if (!fs.existsSync(file)) return out;
-  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-  lines.forEach(function (line) {
-    const t = line.trim();
+  if (!file || !fs.existsSync(file)) return out;
+  let raw = '';
+  try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return out; }
+  raw.split(/\r?\n/).forEach(function (line) {
+    let t = line.trim();
     if (!t || t.startsWith('#')) return;
+    if (t.startsWith('export ')) t = t.slice(7).trim();
     const eq = t.indexOf('=');
     if (eq === -1) return;
     const key = t.slice(0, eq).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return;
     let val = t.slice(eq + 1).trim();
+    /* strip inline comments only when the value is unquoted */
     if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
       val = val.slice(1, -1);
+    } else {
+      const hash = val.indexOf(' #');
+      if (hash !== -1) val = val.slice(0, hash).trim();
     }
-    out[key] = val;
+    if (val) out[key] = val;
   });
   return out;
 }
 
+let cache = null;
+
+function loadFileEnv() {
+  if (cache) return cache;
+  const backendEnv = parseEnvFile(path.join(__dirname, '.env'));
+  const rootEnv = parseEnvFile(path.join(__dirname, '..', '.env'));
+  /* backend/.env wins over root .env; real env vars win over both. */
+  cache = Object.assign({}, rootEnv, backendEnv);
+  return cache;
+}
+
 function getConfig() {
-  const fileEnv = parseEnvFile(path.join(__dirname, '.env'));
+  const fileEnv = loadFileEnv();
   function pick() {
     for (let i = 0; i < arguments.length; i++) {
       const k = arguments[i];
@@ -48,7 +68,8 @@ function getConfig() {
   let provider = 'none';
   if (forced === 'gemini' && geminiKey) provider = 'gemini';
   else if (forced === 'openai' && openaiKey) provider = 'openai';
-  else if (geminiKey) provider = 'gemini';       // auto: Gemini pehle (free tier)
+  else if (forced === 'none') provider = 'none';
+  else if (geminiKey) provider = 'gemini';       /* auto: Gemini first (free tier vision) */
   else if (openaiKey) provider = 'openai';
 
   return {
@@ -58,7 +79,12 @@ function getConfig() {
     geminiModel: pick('GEMINI_MODEL') || 'gemini-2.5-flash',
     openaiModel: pick('OPENAI_MODEL') || 'gpt-4o-mini',
     forcedProvider: forced,
-    provider: provider
+    provider: provider,
+    /* Convenience: which model string the active provider will use.
+       Never include keys in anything returned to HTTP clients. */
+    model: provider === 'openai'
+      ? (pick('OPENAI_MODEL') || 'gpt-4o-mini')
+      : (pick('GEMINI_MODEL') || 'gemini-2.5-flash')
   };
 }
 
