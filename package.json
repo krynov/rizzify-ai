@@ -1,14 +1,29 @@
 {
   "name": "rizzify-ai",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Rizzify AI — Screenshot dalo, AI next rizz reply dega. Website + Real AI Backend (Gemini/OpenAI).",
-  "main": "backend/server.js",
+  "description": "Plug AI-style dating & texting assistant — instant natural replies and openers from screenshots or bios.",
   "scripts": {
-    "start": "node backend/server.js",
-    "check": "node --check backend/server.js && node --check backend/ai.js && node --check backend/prompts.js && node --check backend/env.js"
+    "dev": "next dev -H 0.0.0.0",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "lucide-react": "^0.468.0",
+    "next": "^16.5.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.9"
   }
 }
