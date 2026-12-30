@@ -47,12 +47,19 @@ function sendJSON(res, status, obj) {
 
 function readBody(req, limit) {
   return new Promise(function (resolve, reject) {
+    /* Some serverless runtimes (e.g. Vercel) pre-parse JSON into req.body — use it if present. */
+    if (req.body && typeof req.body === 'object' && Object.keys(req.body).length) {
+      return resolve(req.body);
+    }
+    if (typeof req.body === 'string' && req.body.trim()) {
+      try { return resolve(JSON.parse(req.body)); } catch (e) { /* fall through to stream */ }
+    }
     let size = 0;
     const chunks = [];
     req.on('data', function (chunk) {
       size += chunk.length;
       if (size > limit) {
-        const err = new Error('Request bahut bari hai');
+        const err = new Error('Request is too large');
         err.statusCode = 413;
         reject(err);
         req.destroy();
@@ -94,15 +101,32 @@ function cleanStrings(v, maxItems, maxLen) {
     .slice(0, maxItems || 3);
 }
 
+function sniffImageMime(b64) {
+  const s = String(b64 || '').slice(0, 16);
+  if (s.indexOf('iVBOR') === 0) return 'image/png';
+  if (s.indexOf('/9j/') === 0) return 'image/jpeg';
+  if (s.indexOf('R0lGOD') === 0) return 'image/gif';
+  if (s.indexOf('UklGR') === 0) return 'image/webp';
+  return '';
+}
+
+/* Canonical English stage labels — the UI never shows model-invented labels. */
+function stageForScore(score) {
+  if (score < 35) return '👤 Getting to Know';
+  if (score < 60) return '💬 Conversation Flowing';
+  if (score < 80) return '🔥 Warming Up';
+  return '😏 Flirty Zone';
+}
+
 function sanitizeInterest(raw) {
-  const fallback = { score: 50, stage: '💬 Baat Chal Rahi Hai', advice: 'Chat chal rahi hai — natural rakho.', signals: [] };
+  const fallback = { score: 50, stage: stageForScore(50), advice: 'The conversation is flowing — keep it natural, reference what she said, and ask a light question.', signals: [] };
   if (!raw || typeof raw !== 'object') return fallback;
   let score = parseInt(raw.score, 10);
   if (isNaN(score)) score = 50;
   score = Math.max(0, Math.min(100, score));
   return {
     score: score,
-    stage: String(raw.stage || fallback.stage).slice(0, 90),
+    stage: stageForScore(score),
     advice: String(raw.advice || fallback.advice).slice(0, 400),
     signals: cleanStrings(raw.signals, 4, 220)
   };
@@ -121,11 +145,11 @@ async function handleApi(req, res, pathname) {
     });
   }
 
-  if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: 'Sirf POST allowed hai' });
+  if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: 'Only POST requests are allowed' });
 
   const isVision = pathname === '/api/vision';
   if (rateLimited(req, isVision ? 12 : 30)) {
-    return sendJSON(res, 429, { ok: false, error: 'Thoda sabar bhai — zyada requests ho gayi hain. 1 minute baad try karo.' });
+    return sendJSON(res, 429, { ok: false, error: 'Too many requests — please wait a minute and try again.' });
   }
 
   let body;
@@ -136,7 +160,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (config.provider === 'none') {
-    return sendJSON(res, 503, { ok: false, error: 'AI_NOT_CONFIGURED', message: 'Backend par koi API key nahi lagi — frontend local demo engine use karega.' });
+    return sendJSON(res, 503, { ok: false, error: 'AI_NOT_CONFIGURED', message: 'No API key is configured on the server — the app will use the local demo engine.' });
   }
 
   try {
@@ -153,12 +177,23 @@ async function handleApi(req, res, pathname) {
     }
 
     if (pathname === '/api/vision') {
-      const mimeType = String(body.mimeType || '');
+      /* Accept every shape clients actually send: bare base64, a full
+         data URL, "image/png;base64" style mime values, the image/jpg
+         alias, or a missing mimeType (sniffed from the image bytes). */
       const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-      if (!body.imageBase64 || allowed.indexOf(mimeType) === -1) {
-        return sendJSON(res, 400, { ok: false, error: 'Sahi image nahi mili. JPG/PNG screenshot bhejo.' });
+      let mimeType = String(body.mimeType || '').split(';')[0].trim().toLowerCase();
+      if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
+      let imageData = String(body.imageBase64 || body.image || body.data || '').replace(/\s+/g, '');
+      const dataUrlMatch = imageData.match(/^data:([^;,]+)[;,]/);
+      if (dataUrlMatch) {
+        if (!mimeType) mimeType = dataUrlMatch[1].toLowerCase();
+        imageData = imageData.slice(imageData.indexOf(',') + 1);
       }
-      image = { mimeType: mimeType, data: String(body.imageBase64) };
+      if (allowed.indexOf(mimeType) === -1) mimeType = sniffImageMime(imageData);
+      if (!imageData || allowed.indexOf(mimeType) === -1) {
+        return sendJSON(res, 400, { ok: false, error: 'No valid image found. Please upload a JPG or PNG screenshot.' });
+      }
+      image = { mimeType: mimeType, data: imageData };
       prompt = prompts.buildVision(body);
       result = await callAI(prompt, image);
       return sendJSON(res, 200, {
@@ -207,13 +242,13 @@ async function handleApi(req, res, pathname) {
       });
     }
 
-    return sendJSON(res, 404, { ok: false, error: 'Route nahi mila: ' + pathname });
+    return sendJSON(res, 404, { ok: false, error: 'Route not found: ' + pathname });
   } catch (err) {
     const status = err.statusCode || 502;
     console.error('[api]', pathname, err.message);
     return sendJSON(res, status, {
       ok: false,
-      error: status === 503 ? 'AI_NOT_CONFIGURED' : 'AI provider se jawab nahi aya. Thodi der baad dobara try karo.'
+      error: status === 503 ? 'AI_NOT_CONFIGURED' : 'The AI provider did not respond. Please try again in a moment.'
     });
   }
 }

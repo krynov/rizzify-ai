@@ -143,16 +143,60 @@
     ocrBtn.textContent = oldText || 'Read Chat from Screenshot';
   }
 
+  function parseDataUrl(dataUrl) {
+    var s = String(dataUrl || '');
+    var comma = s.indexOf(',');
+    var head = comma === -1 ? s : s.slice(0, comma);
+    var mime = head.replace(/^data:/i, '').split(';')[0].trim().toLowerCase();
+    if (mime === 'image/jpg') mime = 'image/jpeg';
+    return { mimeType: mime, imageBase64: comma === -1 ? '' : s.slice(comma + 1) };
+  }
+
+  /* Resize + re-encode the screenshot before upload: keeps the request
+     small (serverless payload limit) and always sends a clean JPEG. */
+  function imageToUploadPayload(file) {
+    function fallback() {
+      return readFileAsDataURL(file).then(function (dataUrl) {
+        var p = parseDataUrl(dataUrl);
+        if (!p.mimeType) p.mimeType = String(file.type || '').toLowerCase();
+        return p;
+      });
+    }
+    return new Promise(function (resolve) {
+      var url = null;
+      try { url = (window.URL || window.webkitURL).createObjectURL(file); } catch (err) { /* ignore */ }
+      if (!url || typeof Image === 'undefined') { resolve(fallback()); return; }
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var maxDim = 1568;
+          var scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+          var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+          var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (err2) { /* ignore */ }
+          resolve(parseDataUrl(canvas.toDataURL('image/jpeg', 0.85)));
+        } catch (err3) {
+          resolve(fallback());
+        }
+      };
+      img.onerror = function () { resolve(fallback()); };
+      img.src = url;
+    });
+  }
+
   function handleVisionWithAI(oldText) {
     ocrStatus.className = 'inline-status working';
     $('shotWrap').classList.add('scanning');
     ocrStatus.textContent = 'Reading your screenshot with the live engine... this may take a moment.';
-    readFileAsDataURL(lastShotFile)
-      .then(function (dataUrl) {
-        var parts = String(dataUrl).split(',');
+    imageToUploadPayload(lastShotFile)
+      .then(function (payload) {
         return apiPost('/api/vision', {
-          imageBase64: parts[1] || '',
-          mimeType: (parts[0] || '').replace('data:', ''),
+          imageBase64: payload.imageBase64 || '',
+          mimeType: payload.mimeType || 'image/jpeg',
           name: $('herName').value.trim(),
           goal: $('goalSel').value,
           vibe: currentVibe,

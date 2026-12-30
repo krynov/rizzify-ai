@@ -372,13 +372,13 @@ window.RizzEngine = (function () {
 
     var stage, advice;
     if (score < 35) {
-      stage = '👤 Getting-to-Know Stage';
+      stage = '👤 Getting to Know';
       advice = 'Things are still formal. Be friendly and funny first — no flirting yet. Ask questions so she opens up.';
     } else if (score < 60) {
-      stage = '💬 Baat Chal Rahi Hai';
+      stage = '💬 Conversation Flowing';
       advice = 'The conversation is moving in the right direction. Reference what she said and keep it going.';
     } else if (score < 80) {
-      stage = '🔥 Warm Ho Raha Hai';
+      stage = '🔥 Warming Up';
       advice = 'Interest is building! Add a light smooth/flirty touch — respectfully. Keep roasts light, make her laugh more.';
     } else {
       stage = '😏 Flirty Zone';
@@ -472,7 +472,7 @@ window.RizzEngine = (function () {
       out.push({ label: '✨ Vibe Version', text: pick(specific) });
     } else {
       var suffix = INTENT_EMOJI[vibe] || ' 😌';
-      var addQ = cleaned.indexOf('?') === -1 ? ' — tum kya kehti ho?' : '';
+      var addQ = ''; if (cleaned.indexOf('?') === -1) addQ = (opts.lang === 'english') ? ' — what do you think?' : ' — tum kya kehti ho?';
       out.push({ label: '✨ Vibe Version', text: cleaned.replace(/\.$/, '') + addQ + suffix });
     }
 
