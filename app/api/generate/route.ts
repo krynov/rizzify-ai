@@ -3,6 +3,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const TONES: Record<string, string> = {
   'Playful & Witty': 'Playful & Witty — clever, teasing, light-hearted; makes her smile without trying too hard.',
@@ -64,7 +65,43 @@ function normalizeReplies(arr: unknown, max: number): Reply[] {
   return out;
 }
 
+type Attempt = { model: string; generationConfig: Record<string, unknown> };
+
+/* Thinking models (2.5/3.5 flash) can burn the whole token budget before
+   writing any text, or reject optional config fields. So we try several
+   configurations/models in order and keep the first one that returns text. */
+function buildAttempts(primary: string): Attempt[] {
+  const base = { temperature: 1.0, maxOutputTokens: 8192 };
+  const jsonMime = { responseMimeType: 'application/json' };
+  const attempts: Attempt[] = [
+    { model: primary, generationConfig: { ...base, ...jsonMime, thinkingConfig: { thinkingBudget: 0 } } },
+    { model: primary, generationConfig: { ...base, ...jsonMime } },
+  ];
+  const alt = primary === 'gemini-2.5-flash' ? 'gemini-2.0-flash' : 'gemini-2.5-flash';
+  attempts.push({ model: alt, generationConfig: { ...base, ...jsonMime, thinkingConfig: { thinkingBudget: 0 } } });
+  attempts.push({ model: alt, generationConfig: { temperature: 0.9, maxOutputTokens: 4096 } });
+  return attempts;
+}
+
+function candidateText(resp: any): string {
+  try {
+    const t = resp.text();
+    if (t && String(t).trim()) return String(t);
+  } catch { /* fall through to candidates */ }
+  try {
+    const parts = resp?.candidates?.[0]?.content?.parts || [];
+    return parts.map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('');
+  } catch {
+    return '';
+  }
+}
+
+function errorDetail(err: any): string {
+  return String(err?.message || err || 'unknown error').slice(0, 160);
+}
+
 export async function POST(req: NextRequest) {
+  let lastErr: any = null;
   try {
     const raw = await req.text();
     if (raw.length > 6 * 1024 * 1024) {
@@ -165,22 +202,77 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const primaryModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
     const genAI = new GoogleGenerativeAI(apiKey);
-    const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      generationConfig: {
-        temperature: 1.0,
-        maxOutputTokens: 1600,
-        responseMimeType: 'application/json'
-      }
-    });
-
     const parts: any[] = [{ text: system + '\n\nUSER CONTENT:\n' + userText }];
     if (imageData) parts.push({ inlineData: { mimeType, data: imageData } });
 
-    const result = await model.generateContent(parts);
-    const parsed = extractJSON(result.response.text());
+    let text = '';
+    let usedModel = '';
+    let blocked = '';
+    let sawRateLimit = false;
+
+    for (const attempt of buildAttempts(primaryModel)) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: attempt.model,
+          generationConfig: attempt.generationConfig as any,
+        });
+        const result = await model.generateContent(parts);
+        const resp = result.response;
+
+        const block = resp?.promptFeedback?.blockReason;
+        if (block) { blocked = String(block); lastErr = new Error('blocked: ' + block); continue; }
+
+        const candidate = candidateText(resp);
+        if (!candidate.trim()) {
+          const finish = resp?.candidates?.[0]?.finishReason;
+          if (finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT' || finish === 'BLOCKLIST') {
+            blocked = String(finish);
+          } else if (finish === 'RECITATION') {
+            lastErr = new Error('empty response (finish: RECITATION)');
+            continue;
+          }
+          lastErr = new Error('empty response' + (finish ? ' (finish: ' + finish + ')' : ''));
+          continue;
+        }
+
+        text = candidate;
+        usedModel = attempt.model;
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        const msg = String(err?.message || '');
+        if (msg.includes('429') || msg.toLowerCase().includes('rate limit') || msg.toLowerCase().includes('quota')) {
+          sawRateLimit = true;
+          break; // retrying immediately won't help
+        }
+      }
+    }
+
+    if (!text.trim()) {
+      console.error('[api/generate] all attempts failed:', errorDetail(lastErr), 'primary:', primaryModel);
+      if (blocked) {
+        return NextResponse.json({
+          ok: false,
+          error: 'The AI could not advise on this content — try a different screenshot or crop out sensitive parts.',
+          detail: 'blocked: ' + blocked
+        }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
+      }
+      if (sawRateLimit) {
+        return NextResponse.json({
+          ok: false,
+          error: 'AI is getting too many requests right now. Wait a few seconds and try again.'
+        }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
+      }
+      return NextResponse.json({
+        ok: false,
+        error: 'The AI could not respond just now. Please try again in a moment.',
+        detail: errorDetail(lastErr)
+      }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const parsed = extractJSON(text);
     const replies = normalizeReplies(parsed.replies, count);
     if (!replies.length) throw new Error('Model returned no replies');
 
@@ -190,13 +282,14 @@ export async function POST(req: NextRequest) {
       vibeRead: String(parsed.vibe_read || '').trim().slice(0, 260),
       tip: String(parsed.tip || '').trim().slice(0, 260),
       herLastMessage: String(parsed.her_last_message || '').trim().slice(0, 400),
-      model: modelName
+      model: usedModel || primaryModel
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err: any) {
-    console.error('[api/generate]', err?.message || err);
-    return NextResponse.json(
-      { ok: false, error: 'The AI could not respond just now. Please try again in a moment.' },
-      { status: 502, headers: { 'Cache-Control': 'no-store' } }
-    );
+    console.error('[api/generate]', errorDetail(err));
+    return NextResponse.json({
+      ok: false,
+      error: 'The AI could not respond just now. Please try again in a moment.',
+      detail: errorDetail(err)
+    }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
   }
 }
