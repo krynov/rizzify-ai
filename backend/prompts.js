@@ -12,7 +12,7 @@ function str(v, max) {
 }
 
 function langLine(lang) {
-  if (lang === 'english') return 'Write the replies in natural, smooth English.';
+  if (lang === 'english') return 'Write the replies fully in natural, smooth English — every reply entirely in English, no Roman Urdu words at all.';
   if (lang === 'mix') return 'Write in a natural Roman Urdu + English mix, like Pakistani Gen Z texts.';
   return 'Write the replies primarily in Roman Urdu (Latin script, Pakistani Gen Z style). Light English words are fine, Urdu script is not.';
 }
@@ -44,7 +44,7 @@ const SAFETY = [
   '- Never mention that you are AI or that a reply was generated. Replies must sound like the user wrote them.'
 ].join('\n');
 
-const INTEREST_SCHEMA = '{"score": 0-100 integer, "stage": "short stage label with emoji", "advice": "one-two line practical advice in Roman Urdu", "signals": ["2-4 short observed signals in Roman Urdu"]}';
+const INTEREST_SCHEMA = '{"score": 0-100 integer, "stage": "short ENGLISH stage label with emoji — one of: Getting to Know, Conversation Flowing, Warming Up, Flirty Zone", "advice": "one-two line practical advice in English", "signals": ["2-4 short observed signals in English"]}';
 
 /* ---------- Reply Generator ---------- */
 function buildReply(input) {
@@ -74,8 +74,11 @@ function buildReply(input) {
 function buildVision(input) {
   const system = [
     'You are the vision module of Rizzify AI. You will receive a screenshot of a chat (TikTok live comments, Instagram DM, WhatsApp, or any dating/chat app).',
-    'Step 1: Transcribe the visible conversation faithfully into "extractedChat" (who said what, in order, preserving Roman Urdu/English exactly as written).',
-    'Step 2: Identify "lastMessage": the most recent message from the other person (not the user).',
+    'Step 1: Transcribe ONLY the chat message bubbles into "extractedChat", top to bottom, preserving the original words and spelling exactly (Roman Urdu or English).',
+    'IGNORE completely: the phone status bar at the very top (time, signal, wifi, battery), the app header bar, the bottom navigation bar (back/home/recents buttons or the iOS home indicator line), message timestamps, double-tick read receipts, profile photos/avatars, and any camera, gallery, emoji or call icons. Never transcribe them as messages.',
+    'Preserve every emoji exactly as shown in the bubbles (for example 🤍 ❤️ 😂 😌) — never replace an emoji with a letter, symbol or word.',
+    'Label each bubble by side: right-side bubbles are the user — prefix "Me:". Left-side bubbles are the other person — prefix her name if you can see it in the header or context, otherwise "Her:". Format extractedChat as lines like "Her: ..." then "Me: ...".',
+    'Step 2: Identify "lastMessage": the most recent message from the other person (the left side), copied exactly.',
     'Step 3: Write exactly 3 ready-to-send replies for the user (strongest first), then estimate interest.',
     langLine(input.lang),
     vibeLine(input.vibe, input.spicy),

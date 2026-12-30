@@ -47,7 +47,7 @@ async function callGemini(cfg, prompt, image) {
       contents: [{ parts: parts }],
       generationConfig: {
         temperature: 0.85,
-        maxOutputTokens: 1400,
+        maxOutputTokens: image ? 4096 : 1400,
         responseMimeType: 'application/json'
       }
     })
