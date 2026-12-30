@@ -297,5 +297,61 @@ window.RizzPractice = (function () {
 
   function modeOf(mode) { return MODES.indexOf(mode) !== -1 ? mode : 'normal'; }
 
-  return { create: create, reply: reply, stageOf: stageOf, doubleText: doubleText, modeOf: modeOf, MODES: MODES };
+  /* ---------- AVATAR + VOICE PERSONA MAP ----------
+     Each persona gets a distinct look (CSS hooks off data-persona),
+     a distinct idle mood, and its own TTS tuning (pitch/rate). */
+  var VISUALS = {
+    sweet: {
+      mood: 'happy',
+      label: 'Sweet · warm · genuinely curious',
+      likes: 'specific compliments, steady effort, good questions',
+      hates: 'neediness and one-word openers',
+      voice: { pitch: 1.35, rate: 1.02 }
+    },
+    savage: {
+      mood: 'sarcastic',
+      label: 'Savage · teasing · high standards',
+      likes: 'wit, confidence, playful pushback',
+      hates: 'boring texts and over-explaining',
+      voice: { pitch: 1.12, rate: 1.08 }
+    },
+    busy: {
+      mood: 'thinking',
+      label: 'Busy · short replies · respects effort',
+      likes: 'short, interesting messages',
+      hates: 'spam and double-texting',
+      voice: { pitch: 1.22, rate: 1.12 }
+    },
+    shy: {
+      mood: 'shy',
+      label: 'Shy · soft · slow to open up',
+      likes: 'gentle patience and warmth',
+      hates: 'intensity and pressure',
+      voice: { pitch: 1.42, rate: 0.94 }
+    }
+  };
+
+  /* Which micro-expression should the avatar show for this outcome? */
+  function moodForDelta(delta, kind, persona) {
+    if (kind === 'test') return (delta >= 0) ? 'impressed' : 'sarcastic';
+    if (delta >= 5) return 'impressed';
+    if (delta >= 2) return 'happy';
+    if (delta <= -5) return 'annoyed';
+    if (delta < 0) return 'sarcastic';
+    return persona === 'busy' ? 'thinking' : 'happy';
+  }
+
+  /* WhatsApp-realistic typing delay: 1.5s-3s based on reply length. */
+  function typingDelayMs(replyText, mode) {
+    var len = String(replyText || '').length;
+    var ms = 1500 + len * 14;
+    if ((mode || 'normal') === 'delayed') ms += 700;
+    return Math.max(1500, Math.min(3000, ms));
+  }
+
+  return {
+    create: create, reply: reply, stageOf: stageOf, doubleText: doubleText, modeOf: modeOf,
+    MODES: MODES, VISUALS: VISUALS, visuals: VISUALS, moodForDelta: moodForDelta,
+    typingDelayMs: typingDelayMs, classify: classify, isDryUserMessage: isDryUserMessage
+  };
 })();

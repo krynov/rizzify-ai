@@ -465,3 +465,168 @@ select:focus-visible {
 .wm-stage{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.32);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:3px 9px;background:rgba(255,255,255,.02)}
 .wm-stage.done{color:rgba(255,255,255,.5);border-color:rgba(255,255,255,.16)}
 .wm-stage.active{color:#FF5C39;border-color:rgba(255,92,57,.5);background:rgba(255,92,57,.08)}
+
+/* ============================================================
+   PRACTICE MODE — live avatar + voice notes + WhatsApp chat sim
+   ============================================================ */
+.pv-shell{border:1px solid var(--border-strong);border-radius:18px;overflow:hidden;background:#0B0B12;margin-bottom:16px}
+.pv-screen{position:relative;aspect-ratio:4/3;background:radial-gradient(120% 120% at 50% 30%,#1B1B24 0%,#0B0B11 70%)}
+#pvAvatar{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pv-fx{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px)}
+.pv-fx::after{content:'';position:absolute;inset:0;background:radial-gradient(90% 90% at 50% 45%,transparent 55%,rgba(0,0,0,.5) 100%)}
+.pv-badge{position:absolute;font-size:9.5px;font-weight:800;letter-spacing:.09em;background:rgba(8,8,14,.72);border:1px solid rgba(255,255,255,.14);padding:4px 9px;border-radius:999px;backdrop-filter:blur(3px)}
+.pv-live{top:10px;left:10px;display:flex;gap:6px;align-items:center;color:#FF6B4A}
+.pv-rec{width:7px;height:7px;border-radius:50%;background:#FF3B30;animation:pv-pulse 1.2s infinite}
+.pv-net{top:10px;right:10px;color:rgba(255,255,255,.75);font-variant-numeric:tabular-nums;font-weight:700}
+.pv-active{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;align-items:center;font-size:10px;font-weight:700;color:#B8FFD6;background:rgba(8,20,12,.6);border:1px solid rgba(90,220,140,.25);padding:4px 9px;border-radius:999px}
+.pv-green{width:7px;height:7px;border-radius:50%;background:#3DDC84;box-shadow:0 0 8px rgba(61,220,132,.8)}
+.pv-mood{position:absolute;right:10px;bottom:10px;font-size:10.5px;font-style:italic;color:rgba(255,255,255,.62)}
+@keyframes pv-pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.pv-controls{display:flex;gap:12px;padding:10px;justify-content:center;border-top:1px solid var(--border)}
+.pv-ctl{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--panel-2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.pv-ctl:hover{border-color:var(--border-strong)}
+.pv-ctl.danger{background:#FF5C39;border-color:transparent}
+.pv-ctl.off{background:#3A3A44}
+.pv-caption{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 12px 10px}
+.pv-caption b{font-size:14px}
+.pv-caption span{font-size:11px;color:var(--muted);text-align:right}
+.pv-callbar{display:none;gap:10px;padding:10px;border-top:1px solid var(--border)}
+.pv-callbar input{flex:1}
+.pv-shell.in-call{position:fixed;inset:0;z-index:130;border-radius:0;display:flex;flex-direction:column;margin:0;border:none}
+.pv-shell.in-call .pv-screen{flex:1;aspect-ratio:auto}
+.pv-shell.in-call .pv-callbar{display:flex}
+.pv-shell.in-call .pv-controls{padding:14px}
+body.pv-lock{overflow:hidden}
+
+/* avatar figure — breathing, sway, blink, moods */
+.pv-figure{animation:pv-breath 4.4s ease-in-out infinite alternate;transform-origin:160px 236px}
+@keyframes pv-breath{from{transform:translateY(0) scale(1)}to{transform:translateY(2.5px) scale(1.012)}}
+#pvHeadTilt{transition:transform .45s ease;transform-origin:160px 150px}
+#pvHead{animation:pv-sway 7.5s ease-in-out infinite alternate;transform-origin:160px 152px}
+@keyframes pv-sway{from{transform:rotate(-1.3deg)}to{transform:rotate(1.5deg)}}
+.pv-hairback,.pv-bangs path,.pv-tie,.pv-tail{fill:var(--pv-hair,#5A3A28)}
+.pv-face{fill:url(#pvSkin)}
+.pv-ear{fill:#D8A47E}
+.pv-neck{fill:#D8A47E}
+.pv-top{fill:url(#pvTopG)}
+#pvTopG .pv-top-hi{stop-color:var(--pv-top,#8A4030)}
+.pv-white{fill:#FAF7F4}
+.pv-iris{fill:#4A2F21}
+.pv-spark{fill:#fff}
+.pv-lid{fill:#EDB48E;transform:scaleY(0);transform-box:fill-box;transform-origin:center;transition:transform .07s}
+.pv-shell.blink .pv-lid{transform:scaleY(1)}
+.pv-lash{stroke:#2A1B12;stroke-width:1.6;stroke-linecap:round;fill:none}
+.pv-brow{stroke:#2A1B12;stroke-width:3;stroke-linecap:round;fill:none;transition:transform .3s;transform-box:fill-box;transform-origin:center}
+.pv-nose{stroke:#C98D66;stroke-width:1.8;stroke-linecap:round;fill:none}
+.pv-mouth{stroke:#8C4A35;stroke-width:2.6;stroke-linecap:round;fill:none;display:none}
+.pv-mouth-big{fill:#A34A38;stroke:none}
+.pv-mouth-ooh{fill:#7E3A2B;stroke:none}
+.pv-mouth-smile,.pv-mouth-big,.pv-mouth-flat,.pv-mouth-smirk,.pv-mouth-ooh{display:none}
+[data-mood="happy"] .pv-mouth-smile{display:block}
+[data-mood="impressed"] .pv-mouth-big{display:block}
+[data-mood="annoyed"] .pv-mouth-flat{display:block}
+[data-mood="sarcastic"] .pv-mouth-smirk{display:block}
+[data-mood="thinking"] .pv-mouth-ooh{display:block}
+[data-mood="shy"] .pv-mouth-smile{display:block}
+.pv-blush{fill:#FF6B4A;opacity:var(--pv-blush,.4);transition:opacity .35s}
+.pv-phone{fill:#0B0B12;stroke:var(--border-strong,#33333D);display:none}
+.pv-clip{fill:#FF5C39;opacity:0;transition:opacity .3s}
+#pvGlasses rect,#pvGlasses path{stroke:#15151C;stroke-width:2.4;fill:rgba(255,255,255,.06);stroke-linecap:round}
+#pvGlasses{display:none}
+[data-persona="shy"] #pvGlasses{display:block}
+[data-persona="busy"] .pv-phone{display:block}
+[data-persona="sweet"] .pv-clip{opacity:.9}
+.pv-bangs,.pv-bangs path{display:block}
+.pv-bangs-a,.pv-bangs-b,.pv-bangs-c,.pv-bangs-d{display:none}
+[data-persona="sweet"] .pv-bangs-a{display:block}
+[data-persona="savage"] .pv-bangs-b{display:block}
+[data-persona="busy"] .pv-bangs-c{display:block}
+[data-persona="shy"] .pv-bangs-d{display:block}
+[data-persona="sweet"]{--pv-hair:#5A3A28;--pv-top:#8A4030;--pv-blush:.5}
+[data-persona="savage"]{--pv-hair:#1B1B24;--pv-top:#2E2E38;--pv-blush:.22}
+[data-persona="busy"]{--pv-hair:#3E2A1E;--pv-top:#5A4A3C;--pv-blush:.25}
+[data-persona="shy"]{--pv-hair:#5E4150;--pv-top:#565064;--pv-blush:.55}
+#pvPupils{transition:transform .35s;transform-box:fill-box;transform-origin:center}
+[data-mood="shy"] #pvPupils{transform:translate(-7px,1.5px)}
+[data-mood="thinking"] #pvPupils{transform:translate(6px,-2px)}
+[data-mood="impressed"] #pvPupils{transform:translateY(-1.5px)}
+[data-mood="annoyed"] .pv-brow-l{transform:translateY(3px) rotate(10deg)}
+[data-mood="annoyed"] .pv-brow-r{transform:translateY(3px) rotate(-10deg)}
+[data-mood="sarcastic"] .pv-brow-l{transform:translateY(-3px)}
+[data-mood="impressed"] .pv-brow-l,[data-mood="impressed"] .pv-brow-r{transform:translateY(-4px)}
+[data-mood="happy"] .pv-blush{opacity:.6}
+[data-mood="annoyed"] .pv-blush{opacity:.12}
+[data-mood="shy"] #pvHeadTilt{transform:rotate(4deg) translateX(-3px)}
+[data-mood="annoyed"] #pvHeadTilt{transform:rotate(-2deg)}
+[data-mood="thinking"] #pvHeadTilt{transform:rotate(1.5deg) translateY(-1px)}
+
+/* WhatsApp-style chat header */
+.coach-panel{position:relative}
+.wa-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:14px;background:rgba(255,255,255,.02);margin-bottom:12px}
+.wa-ava{position:relative;width:38px;height:38px;border-radius:50%;background:var(--grad);display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#fff;flex-shrink:0}
+.wa-online{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:#3DDC84;border:2px solid #101018;box-shadow:0 0 6px rgba(61,220,132,.7)}
+.wa-id{flex:1;display:flex;flex-direction:column;min-width:0}
+.wa-id b{font-size:14px}
+.wa-status{font-size:11px;color:var(--muted)}
+.wa-status.typing{color:var(--green);animation:pv-pulse 1.4s infinite}
+.wa-status.call{color:#FF9C7A;font-variant-numeric:tabular-nums}
+.wa-call{display:flex;gap:6px}
+.wa-ctl{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:transparent;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.wa-ctl:hover{border-color:var(--border-strong);background:var(--panel-2)}
+
+/* profile drawer */
+.wa-drawer{position:absolute;top:56px;right:12px;width:min(250px,80%);background:#12121A;border:1px solid var(--border-strong);border-radius:14px;padding:14px;z-index:40;transform:translateX(12px);opacity:0;pointer-events:none;transition:.22s;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.wa-drawer.open{transform:none;opacity:1;pointer-events:auto}
+.wa-drawer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.wa-drawer-row{display:flex;gap:10px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.wa-dava{width:44px;height:44px;border-radius:50%;background:var(--grad);display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#fff;flex-shrink:0}
+.wa-drawer-row small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.wa-drawer-meta{margin:8px 0;font-size:12px;color:var(--muted)}
+.wa-drawer-meta b{color:#fff;margin-left:6px}
+.wa-drawer-meta small{display:block;font-size:11.5px;color:rgba(255,255,255,.55);margin-top:2px;line-height:1.5}
+.wa-mini{height:6px;border-radius:99px;background:var(--panel-2);overflow:hidden;margin:6px 0 10px}
+.wa-mini-fill{height:100%;background:var(--grad);width:46%;transition:width .5s}
+
+/* bubbles — WhatsApp micro-detail */
+#practiceMsgs .bubble-body{position:relative;padding-bottom:22px}
+#practiceMsgs .bubble.user .bubble-body{border-radius:14px 14px 4px 14px}
+#practiceMsgs .bubble:not(.user) .bubble-body{border-radius:14px 14px 14px 4px}
+.msg-text{display:block;padding-right:34px}
+#practiceMsgs .bubble.typing .msg-text{padding-right:0}
+.msg-meta{position:absolute;right:10px;bottom:5px;display:flex;gap:5px;align-items:center;font-size:10px;font-style:normal;color:rgba(255,255,255,.45);font-variant-numeric:tabular-nums}
+#practiceMsgs .bubble.user .msg-meta{color:rgba(255,255,255,.8)}
+.ticks{display:inline-flex;color:rgba(255,255,255,.55)}
+.ticks.read{color:#53BDEB}
+.react-chip{position:absolute;bottom:-11px;right:8px;background:#26262E;border:1px solid var(--border-strong);border-radius:999px;padding:2px 8px;font-size:12px;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+
+/* voice-note bubbles */
+.vn-row{display:flex;align-items:center;gap:9px;background:var(--panel-2);border:1px solid var(--border);border-radius:999px;padding:8px 12px;max-width:78%;align-self:flex-start;margin-top:-4px}
+.vn-user{align-self:flex-end;background:rgba(255,92,57,.14);border-color:rgba(255,92,57,.3)}
+.vn-play{width:28px;height:28px;border-radius:50%;background:#FF5C39;border:none;color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.vn-user .vn-play{background:#FF7A5C}
+.vn-bars{display:flex;align-items:center;gap:2px;height:18px;overflow:hidden}
+.vn-bars i{width:2px;border-radius:2px;background:rgba(255,255,255,.5);display:inline-block;transform-origin:bottom}
+.vn-bars.playing i{animation:vn-eq .8s ease-in-out infinite alternate}
+@keyframes vn-eq{from{transform:scaleY(.4)}to{transform:scaleY(1.35)}}
+.vn-dur{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.vn-speed{font-size:10px;font-weight:800;color:#FF8C69;background:rgba(255,92,57,.12);border:1px solid rgba(255,92,57,.35);border-radius:999px;padding:3px 7px;cursor:pointer;flex-shrink:0}
+.vn-speed:hover{background:rgba(255,92,57,.22)}
+
+/* listen-live toggle + mic */
+.listen-row{display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--panel-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+.switch{position:relative;width:40px;height:22px;flex-shrink:0}
+.switch input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer}
+.knob{position:absolute;inset:0;border-radius:999px;background:#2A2A34;border:1px solid var(--border);transition:.2s;pointer-events:none}
+.knob::after{content:'';position:absolute;left:3px;top:2.5px;width:15px;height:15px;border-radius:50%;background:#888;transition:.2s}
+.switch input:checked + .knob{background:rgba(255,92,57,.35);border-color:var(--accent,#FF5C39)}
+.switch input:checked + .knob::after{left:20px;background:#FF5C39}
+.listen-copy b{font-size:12.5px;display:block}
+.listen-copy small{font-size:11px;color:var(--muted)}
+.wa-mic{width:44px;border-radius:12px;border:1px solid var(--border);background:var(--panel-2);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.wa-mic:hover{border-color:var(--accent,#FF5C39)}
+.wa-mic.rec{background:#FF5C39;border-color:transparent;animation:pv-pulse 1.2s infinite}
+.mic-rec{display:flex;align-items:center;gap:8px;background:rgba(255,92,57,.1);border:1px solid rgba(255,92,57,.4);border-radius:12px;padding:8px 12px;margin-top:12px;font-size:12.5px;color:#FFB39B}
+.mic-dot{width:9px;height:9px;border-radius:50%;background:#FF3B30;animation:pv-pulse 1.1s infinite;flex-shrink:0}
+.mic-rec b{font-variant-numeric:tabular-nums}
+.mic-rec .wa-ctl{margin-left:auto;width:28px;height:28px}
+@media(max-width:640px){.vn-row{max-width:92%}.wa-drawer{right:8px}}
