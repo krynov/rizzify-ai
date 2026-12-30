@@ -46,6 +46,13 @@ const SAFETY = [
 
 const INTEREST_SCHEMA = '{"score": 0-100 integer, "stage": "short ENGLISH stage label with emoji — one of: Getting to Know, Conversation Flowing, Warming Up, Flirty Zone", "advice": "one-two line practical advice in English", "signals": ["2-4 short observed signals in English"]}';
 
+const EXTRA_FIELDS = [
+  '"openers": exactly 3 fresh pickup lines / icebreakers INSPIRED BY her last message, her words, her bio or the chat topic — these are things the user can send to change the angle or start a new playful thread, NOT direct replies to her last line. Each one must feel personal to THIS girl, never generic or cringe.',
+  '"comebacks": exactly 2 witty, slightly bolder one-line comebacks reacting to the EXACT words or emoji she just sent (teasing, flirty, playful — never mean or explicit).',
+  '"read": one short English sentence reading her mood/energy right now (e.g. "Playful and testing you — she wants wit, not seriousness.").',
+  '"tip": one short practical English sentence on the user\'s best next move.'
+].join('\n');
+
 /* ---------- Reply Generator ---------- */
 function buildReply(input) {
   const system = [
@@ -55,7 +62,9 @@ function buildReply(input) {
     lengthLine(input.reply_length),
     SAFETY,
     'Task: write exactly 3 ready-to-send replies for the user to send next. Reply #1 must be the strongest. Make them distinct (different angles), short and natural (1-3 sentences each). Reference specific words from her last message or the chat context, and use the bio detail when it fits. Goal: ' + str(input.goal, 40) + '. Avoid cringe poster-style pickup lines.',
-    'Also estimate her interest from the full context. Return ONLY valid JSON: {"replies": ["...", "...", "..."], "interest": ' + INTEREST_SCHEMA + '}'
+    'Also produce 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tip:',
+    EXTRA_FIELDS,
+    'Also estimate her interest from the full context. "read" and "tip" must always be in English. Return ONLY valid JSON: {"replies": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}'
   ].join('\n');
 
   const user = JSON.stringify({
@@ -79,11 +88,13 @@ function buildVision(input) {
     'Preserve every emoji exactly as shown in the bubbles (for example 🤍 ❤️ 😂 😌) — never replace an emoji with a letter, symbol or word.',
     'Label each bubble by side: right-side bubbles are the user — prefix "Me:". Left-side bubbles are the other person — prefix her name if you can see it in the header or context, otherwise "Her:". Format extractedChat as lines like "Her: ..." then "Me: ...".',
     'Step 2: Identify "lastMessage": the most recent message from the other person (the left side), copied exactly.',
-    'Step 3: Write exactly 3 ready-to-send replies for the user (strongest first), then estimate interest.',
+    'Step 3: Using her last message and the chat you just transcribed, write exactly 3 ready-to-send replies (strongest first), 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tip.',
     langLine(input.lang),
     vibeLine(input.vibe, input.spicy),
     SAFETY,
-    'Return ONLY valid JSON: {"extractedChat": "...", "lastMessage": "...", "replies": ["...", "...", "..."], "interest": ' + INTEREST_SCHEMA + '}. If the screenshot is blurry, extract the readable parts best-effort and leave unclear parts out instead of inventing messages.'
+    EXTRA_FIELDS,
+    '"read" and "tip" must always be in English.',
+    'Return ONLY valid JSON: {"extractedChat": "...", "lastMessage": "...", "replies": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}. If the screenshot is blurry, extract the readable parts best-effort and leave unclear parts out instead of inventing messages.'
   ].join('\n');
 
   const user = 'Extra context from the user: ' + JSON.stringify({
@@ -119,13 +130,16 @@ function buildPickups(input) {
     vibeLine(input.vibe, 3),
     SAFETY,
     'Make them specific: use the topic and bio detail naturally. Short, confident, easy to answer. Reply #1 strongest. No cringe rhyming pickup lines.',
+    'If the user supplies her last message or chat context, tie at least two openers directly to her actual words or interests instead of using generic lines.',
     'Return ONLY valid JSON: {"lines": ["...", "...", "..."]}'
   ].join('\n');
 
   const user = JSON.stringify({
     scenario: str(input.scenario, 60),
     topic: str(input.topic, 200),
-    her_bio_detail: str(input.bio, 500)
+    her_bio_detail: str(input.bio, 500),
+    her_last_message: str(input.msg, 1500),
+    chat_context: str(input.context, 4000)
   }, null, 2);
 
   return { system: system, user: user };

@@ -22,7 +22,8 @@
     </div>
 
     <nav class="side-nav" id="sideNav">
-      <button class="nav-btn active" data-view="generator"><span>Reply Generator</span></button>
+      <button class="nav-btn active" data-view="wingman"><span>✨ Wingman</span></button>
+      <button class="nav-btn" data-view="generator"><span>Reply Generator</span></button>
       <button class="nav-btn" data-view="studio"><span>Pickup Studio</span></button>
       <button class="nav-btn" data-view="improver"><span>Reply Improver</span></button>
       <button class="nav-btn" data-view="practice"><span>Practice Mode</span></button>
@@ -33,7 +34,7 @@
 
     <div class="side-card">
       <div class="ai-status"><span class="ai-dot demo" id="aiDot"></span><span id="aiStatusText">Checking engine status...</span></div>
-      <button class="btn-soft wide" id="aiSetupBtn" style="margin:0 0 14px">Go Live — Add Key</button>
+      <button class="btn-soft wide hidden" id="aiSetupBtn" style="margin:0 0 14px">Go Live — Add Key</button>
       <div class="side-card-row"><span>Free generations today</span><b id="quotaText">0 / 10</b></div>
       <div class="quota-track"><div class="quota-fill" id="quotaBar"></div></div>
       <div class="side-stats">
@@ -49,8 +50,121 @@
   <!-- ============ MAIN ============ -->
   <main class="main">
 
+    <!-- ===== VIEW: WINGMAN (Plug AI style) ===== -->
+    <section class="view active" id="view-wingman">
+      <div class="view-head wm-head">
+        <div>
+          <h1>Wingman <span class="wm-live-tag">AI</span></h1>
+          <p>Drop her screenshot or paste her last message — get tailored replies, pickup lines from her words, and sharp comebacks in one go.</p>
+        </div>
+      </div>
+
+      <div class="wm-grid">
+        <!-- LEFT: INPUT -->
+        <div class="wm-input-col">
+          <div class="panel wm-panel">
+            <div class="wm-drop" id="wmDrop">
+              <input type="file" id="wmFile" accept="image/*" hidden>
+              <div class="wm-drop-icon">📸</div>
+              <b>Drop her chat screenshot</b>
+              <small>or tap to upload · Instagram, WhatsApp, TikTok</small>
+            </div>
+            <div class="wm-shot hidden" id="wmShotWrap">
+              <img id="wmShotImg" alt="Uploaded chat screenshot">
+              <button class="wm-shot-clear" id="wmShotClear" type="button" title="Remove screenshot">✕</button>
+            </div>
+
+            <div class="wm-or"><span>or paste her last message</span></div>
+            <textarea id="wmMsg" rows="3" placeholder="e.g. you are so weird 😂"></textarea>
+            <div class="chips wm-examples" id="wmExamples">
+              <button class="chip" data-msg="hii">she said "hi"</button>
+              <button class="chip" data-msg="you are so weird 😂">you are weird 😂</button>
+              <button class="chip" data-msg="my mood is so off today 😔">mood is off</button>
+              <button class="chip" data-msg="how does my photo look??">how is my photo?</button>
+              <button class="chip" data-msg="good night, go to sleep now">good night</button>
+            </div>
+            <textarea id="wmContext" rows="2" class="wm-ctx" placeholder="Earlier chat / her bio (optional — makes every line way more personal)"></textarea>
+
+            <div class="wm-controls">
+              <div>
+                <label class="wm-label">Tone</label>
+                <div class="wm-pills" id="wmVibes">
+                  <button class="pill active" data-vibe="smooth">Smooth</button>
+                  <button class="pill" data-vibe="funny">Funny</button>
+                  <button class="pill" data-vibe="flirty">Flirty</button>
+                  <button class="pill" data-vibe="romantic">Romantic</button>
+                  <button class="pill" data-vibe="savage">Savage</button>
+                </div>
+              </div>
+              <div class="wm-row2">
+                <div>
+                  <label class="wm-label">Boldness <b id="wmBoldLabel">3/5</b></label>
+                  <input type="range" id="wmBold" min="1" max="5" value="3">
+                </div>
+                <div>
+                  <label class="wm-label">Language</label>
+                  <div class="seg" id="wmLangs">
+                    <button class="active" data-lang="english">English</button>
+                    <button data-lang="roman">Roman</button>
+                    <button data-lang="mix">Mix</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-primary wide wm-go" id="wmGo">✨ Get Rizz</button>
+            <div class="inline-status" id="wmStatus"></div>
+            <div class="wm-reroll hidden" id="wmReroll">
+              <span>Make it:</span>
+              <button class="chip" data-mode="bolder">😏 Bolder</button>
+              <button class="chip" data-mode="sweeter">🥰 Sweeter</button>
+              <button class="chip" data-mode="funnier">😂 Funnier</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: OUTPUT -->
+        <div class="wm-output-col">
+          <div class="panel wm-read hidden" id="wmReadPanel">
+            <div class="wm-read-row"><span class="wm-read-tag">HER VIBE</span><b id="wmRead"></b></div>
+            <p id="wmTip"></p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>💬 Ready Replies</h3><span class="panel-step">Send these</span></div>
+            <div id="wmReplies">
+              <div class="empty"><p><b>No rizz yet.</b><br>Drop her screenshot or paste her message, then hit <b>Get Rizz</b>.</p></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>🔥 Pickup Lines for Her</h3><span class="panel-step">From her message</span></div>
+            <div id="wmOpeners"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>😏 Comebacks</h3><span class="panel-step">Playful &amp; bold</span></div>
+            <div id="wmComebacks"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>Interest Meter</h3><span class="panel-step">Analysis</span></div>
+            <div class="meter-top">
+              <span class="meter-score" id="wmScore">--</span>
+              <div>
+                <div class="meter-stage" id="wmStage">Chat analysis will appear here</div>
+                <div class="meter-advice" id="wmAdvice">After generating, the meter will estimate her interest level and suggest your next move.</div>
+              </div>
+            </div>
+            <div class="meter-track"><div class="meter-fill" id="wmFill"></div></div>
+            <ul class="meter-signals" id="wmSignals"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ===== VIEW: GENERATOR ===== -->
-    <section class="view active" id="view-generator">
+    <section class="view" id="view-generator">
       <div class="view-head">
         <div>
           <h1>Reply Generator</h1>
@@ -448,5 +562,6 @@
 <script src="js/coach.js"></script>
 <script src="js/practice.js"></script>
 <script src="js/app.js"></script>
+<script src="js/wingman.js"></script>
 </body>
 </html>
