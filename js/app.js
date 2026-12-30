@@ -64,7 +64,7 @@
       txt.textContent = 'Adaptive response engine active';
     } else if (aiState.checked) {
       dot.classList.add('demo'); dot.classList.remove('live');
-      txt.textContent = 'Demo mode';
+      txt.textContent = 'Local engine';
     }
     if (typeof ocrBtn !== 'undefined' && ocrBtn && lastShotFile && aiState.live && aiState.vision && !aiState.visionFailed) {
       ocrBtn.textContent = 'Read Screenshot (Live Engine)';
@@ -1064,7 +1064,7 @@
       updateAiBadge();
       if (!data || !data.live) {
         var txt = $('aiStatusText');
-        if (txt && !aiState.live) txt.textContent = 'Demo engine — server not reachable';
+        if (txt && !aiState.live) txt.textContent = 'Local engine — no live connection';
       }
     });
   })();

@@ -405,7 +405,11 @@ async function handleApi(req, res, pathname) {
     console.error('[api]', pathname, err.message);
     return sendJSON(res, status, {
       ok: false,
-      error: status === 503 ? 'AI_NOT_CONFIGURED' : 'The AI provider did not respond. Please try again in a moment.'
+      error: status === 503
+        ? 'AI_NOT_CONFIGURED'
+        : (status === 504
+          ? (err.message || 'The engine took too long on this request.')
+          : (err.statusCode ? String(err.message || 'The AI provider did not respond. Please try again in a moment.') : 'The AI provider did not respond. Please try again in a moment.'))
     });
   }
 }

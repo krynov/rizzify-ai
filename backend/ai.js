@@ -19,18 +19,37 @@ function parseJSONText(text) {
   return JSON.parse(t.slice(start, end + 1));
 }
 
-async function fetchJSON(url, options) {
-  const res = await fetch(url, options);
-  const raw = await res.text();
-  let data = null;
-  try { data = JSON.parse(raw); } catch (e) { /* non-JSON error body */ }
-  if (!res.ok) {
-    const detail = (data && data.error && data.error.message) ? data.error.message : raw.slice(0, 200);
-    const err = new Error('Provider HTTP ' + res.status + ': ' + detail);
-    err.statusCode = 502;
-    throw err;
+/* Provider calls must never hang until the platform timeout: each attempt
+   gets a hard abort deadline, and timeouts surface as clean 504 JSON. */
+async function fetchJSON(url, options, timeoutMs) {
+  let timer = null;
+  if (timeoutMs && typeof AbortController !== 'undefined') {
+    const ctl = new AbortController();
+    options.signal = ctl.signal;
+    timer = setTimeout(function () { ctl.abort(); }, timeoutMs);
   }
-  return data;
+  try {
+    const res = await fetch(url, options);
+    const raw = await res.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch (e) { /* non-JSON error body */ }
+    if (!res.ok) {
+      const detail = (data && data.error && data.error.message) ? data.error.message : raw.slice(0, 200);
+      const err = new Error('Provider HTTP ' + res.status + ': ' + detail);
+      err.statusCode = 502;
+      throw err;
+    }
+    return data;
+  } catch (err) {
+    if (err && (err.name === 'AbortError' || /abort/i.test(String(err.message || '')))) {
+      const timeoutErr = new Error('The engine took too long to respond. Try again, or send her message as text.');
+      timeoutErr.statusCode = 504;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /* Thinking models (Gemini 2.5/3.5 flash family) can spend the whole token
@@ -53,19 +72,33 @@ async function callGemini(cfg, prompt, image) {
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(cfg.geminiModel) + ':generateContent?key=' + encodeURIComponent(cfg.geminiKey);
 
+  /* Fast config: vision runs get a tighter token cap (the JSON reply is
+     small) and every attempt runs under a hard abort deadline so a hung
+     provider surfaces as a quick 504 instead of a platform timeout. */
+  const tokenCap = image ? 3072 : 8192;
   const attempts = [
     /* 1) thinking off + generous headroom — fastest, most reliable */
-    { temperature: 0.95, maxOutputTokens: 8192, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
+    { temperature: 0.95, maxOutputTokens: tokenCap, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
     /* 2) same but let the model think if it must */
-    { temperature: 0.95, maxOutputTokens: 8192, responseMimeType: 'application/json' },
+    { temperature: 0.95, maxOutputTokens: tokenCap, responseMimeType: 'application/json' },
     /* 3) conservative fallback for older model versions */
-    { temperature: 0.85, maxOutputTokens: 4096, responseMimeType: 'application/json' }
+    { temperature: 0.85, maxOutputTokens: Math.min(4096, tokenCap), responseMimeType: 'application/json' }
   ];
+
+  const PER_ATTEMPT_MS = parseInt(process.env.AI_ATTEMPT_TIMEOUT_MS || '26000', 10);
+  const DEADLINE_MS = parseInt(process.env.AI_DEADLINE_MS || '32000', 10);
+  const startedAt = Date.now();
 
   let lastError = null;
   let lastFinish = '';
 
   for (let i = 0; i < attempts.length; i++) {
+    const remaining = DEADLINE_MS - (Date.now() - startedAt);
+    if (i > 0 && remaining < 6000) {
+      if (!lastError) lastError = new Error('The engine took too long to respond. Try again, or send her message as text.');
+      if (lastError && !lastError.statusCode) lastError.statusCode = 504;
+      break;
+    }
     let data;
     try {
       data = await fetchJSON(url, {
@@ -75,12 +108,14 @@ async function callGemini(cfg, prompt, image) {
           contents: [{ parts: parts }],
           generationConfig: attempts[i]
         })
-      });
+      }, Math.max(5000, Math.min(PER_ATTEMPT_MS, remaining)));
     } catch (err) {
       lastError = err;
       const msg = String(err && err.message || '');
       /* Rate limit / quota: retrying now will not help. */
       if (msg.indexOf('429') !== -1 || /quota|rate limit/i.test(msg)) throw err;
+      /* Timeout: a hung provider will not recover inside this request. */
+      if (err && err.statusCode === 504) break;
       continue;
     }
 

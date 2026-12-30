@@ -20,7 +20,6 @@
       <div class="brand-mark">R</div>
       <div>
         <div class="brand-name">RIZZIFY</div>
-        <div class="brand-sub">Reply Studio • v2.0</div>
       </div>
     </div>
 
@@ -46,7 +45,7 @@
       </div>
       <button class="btn-soft" id="installBtn">Install on Phone</button>
       <button class="btn-soft wide palette-btn" id="paletteBtn">Search &amp; Commands (Ctrl+K)</button>
-      <div class="side-note">Adaptive response engine — live mode needs a key.<br>Demo mode works without one.</div>
+      <div class="side-note">Adaptive response engine — live mode needs a key.<br>Works offline without one.</div>
     </div>
   </aside>
 
@@ -122,6 +121,11 @@
 
             <button class="btn-primary wide wm-go" id="wmGo">Get Rizz</button>
             <div class="inline-status" id="wmStatus"></div>
+            <div class="wm-actions hidden" id="wmActions">
+              <button class="btn-mini" id="wmCancel" type="button">Cancel</button>
+              <button class="btn-mini hidden" id="wmRetry" type="button">Retry</button>
+              <button class="btn-mini hidden" id="wmTextFallback" type="button">Send as text instead</button>
+            </div>
             <div class="arc-chip hidden" id="wmThread"></div>
             <div class="wm-reroll hidden" id="wmReroll">
               <span>Make it:</span>
@@ -554,7 +558,6 @@
       <li>Tap the browser menu (⋮)</li>
       <li>Choose <b>"Add to Home Screen"</b> or <b>"Install App"</b></li>
       <li>The Rizzify icon appears on your home screen — just like a native app</li>
-      <li>The Android floating-button version arrives in Phase 3</li>
     </ol>
     <button class="btn-primary wide" id="installClose">Got It</button>
   </div>
