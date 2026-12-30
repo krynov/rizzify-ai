@@ -81,18 +81,13 @@ export default function Home() {
     }
   }, []);
 
-  function spendCredit(): boolean {
-    if (pro) return true;
-    if (credits !== null && credits <= 0) {
-      setShowUpgrade(true);
-      return false;
-    }
-    if (credits !== null) {
-      const next = Math.max(0, credits - 1);
-      setCredits(next);
+  function spendCreditOnSuccess() {
+    if (pro) return;
+    setCredits((c) => {
+      const next = Math.max(0, (c ?? FREE_LIMIT) - 1);
       try { localStorage.setItem(CREDITS_KEY, String(next)); } catch { /* noop */ }
-    }
-    return true;
+      return next;
+    });
   }
 
   function pickFile(f: File | null) {
@@ -126,7 +121,10 @@ export default function Home() {
       setError('Paste her bio or describe the situation first.');
       return;
     }
-    if (!spendCredit()) return;
+    if (!pro && credits !== null && credits <= 0) {
+      setShowUpgrade(true);
+      return;
+    }
 
     setLoading(true);
     if (!opts?.single) setResult(null);
@@ -155,9 +153,11 @@ export default function Home() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Something went wrong. Please try again.');
+        setError(data.detail ? `${data.error || 'Something went wrong.'} (${data.detail})` : (data.error || 'Something went wrong. Please try again.'));
         return;
       }
+
+      spendCreditOnSuccess();
 
       const newReplies: Reply[] = Array.isArray(data.replies)
         ? data.replies
