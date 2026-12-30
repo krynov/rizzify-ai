@@ -42,58 +42,19 @@
   var lastShotFile = null;
   var recentTexts = loadJSON('rizzify_v3_recent', []);
 
-  /* ---------- toast + copy ---------- */
-  function toast(msg) {
-    var t = $('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(t._timer);
-    t._timer = setTimeout(function () { t.classList.remove('show'); }, 2300);
-  }
-  function copyText(txt) {
-    function done() { toast('Copied to clipboard'); }
-    function fallback() {
-      var ta = document.createElement('textarea');
-      ta.value = txt; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); done(); }
-      catch (e) { toast('Copy failed — select the text and copy manually'); }
-      document.body.removeChild(ta);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(done).catch(fallback);
-    } else fallback();
-  }
+  /* ---------- shared client utilities (single source of truth) ----------
+     toast / copyText / apiPost / health sync / screenshot preprocessing
+     all live in js/shared.js — this file only aliases them. */
+  var toast = window.RizzShared.toast;
+  var copyText = function (txt) { window.RizzShared.copyText(txt, 'Copied to clipboard'); };
+  var apiPost = window.RizzShared.apiPost;
 
   /* ---------- LIVE ENGINE CLIENT ----------
      Tries the backend first (/api/*); falls back to the local
      engine when live mode is unavailable, so the studio never
-     goes down. */
+     goes down. Health is checked once via RizzShared.healthSync —
+     wingman and this view share the same result, no racing calls. */
   var aiState = { checked: false, live: false, provider: 'none', vision: false, model: '', visionFailed: false };
-
-  function apiPost(path, body, timeoutMs) {
-    return new Promise(function (resolve, reject) {
-      var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs || 45000);
-      fetch(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller ? controller.signal : undefined
-      })
-        .then(function (r) {
-          return r.json().catch(function () { return {}; }).then(function (data) {
-            if (!r.ok || data.ok === false) {
-              var e = new Error(data.message || data.error || ('HTTP ' + r.status));
-              e.status = r.status;
-              throw e;
-            }
-            return data;
-          });
-        })
-        .then(function (data) { clearTimeout(timer); resolve(data); })
-        .catch(function (err) { clearTimeout(timer); reject(err); });
-    });
-  }
 
   function updateAiBadge() {
     var dot = $('aiDot'), txt = $('aiStatusText');
@@ -110,32 +71,8 @@
     }
   }
 
-  function checkAiHealth() {
-    fetch('/api/health')
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        aiState.checked = true;
-        aiState.live = !!data.live;
-        aiState.provider = data.provider || 'none';
-        aiState.model = data.model || '';
-        aiState.vision = !!data.vision;
-        updateAiBadge();
-      })
-      .catch(function () {
-        aiState.checked = true;
-        updateAiBadge();
-        var txt = $('aiStatusText');
-        if (txt) txt.textContent = 'Demo mode — server not found';
-      });
-  }
-
-  function readFileAsDataURL(file) {
-    return new Promise(function (resolve, reject) {
-      var r = new FileReader();
-      r.onload = function () { resolve(r.result); };
-      r.onerror = reject;
-      r.readAsDataURL(file);
-    });
+  function parseDataUrl(dataUrl) {
+    return window.RizzShared.parseDataUrl(dataUrl);
   }
 
   function resetOcrButton(oldText) {
@@ -143,49 +80,10 @@
     ocrBtn.textContent = oldText || 'Read Chat from Screenshot';
   }
 
-  function parseDataUrl(dataUrl) {
-    var s = String(dataUrl || '');
-    var comma = s.indexOf(',');
-    var head = comma === -1 ? s : s.slice(0, comma);
-    var mime = head.replace(/^data:/i, '').split(';')[0].trim().toLowerCase();
-    if (mime === 'image/jpg') mime = 'image/jpeg';
-    return { mimeType: mime, imageBase64: comma === -1 ? '' : s.slice(comma + 1) };
-  }
-
   /* Resize + re-encode the screenshot before upload: keeps the request
      small (serverless payload limit) and always sends a clean JPEG. */
   function imageToUploadPayload(file) {
-    function fallback() {
-      return readFileAsDataURL(file).then(function (dataUrl) {
-        var p = parseDataUrl(dataUrl);
-        if (!p.mimeType) p.mimeType = String(file.type || '').toLowerCase();
-        return p;
-      });
-    }
-    return new Promise(function (resolve) {
-      var url = null;
-      try { url = (window.URL || window.webkitURL).createObjectURL(file); } catch (err) { /* ignore */ }
-      if (!url || typeof Image === 'undefined') { resolve(fallback()); return; }
-      var img = new Image();
-      img.onload = function () {
-        try {
-          var maxDim = 1568;
-          var scale = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-          var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-          var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
-          var canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          var ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          try { (window.URL || window.webkitURL).revokeObjectURL(url); } catch (err2) { /* ignore */ }
-          resolve(parseDataUrl(canvas.toDataURL('image/jpeg', 0.85)));
-        } catch (err3) {
-          resolve(fallback());
-        }
-      };
-      img.onerror = function () { resolve(fallback()); };
-      img.src = url;
-    });
+    return window.RizzShared.imageToUploadPayload(file);
   }
 
   function handleVisionWithAI(oldText) {
@@ -339,9 +237,11 @@
       var text = typeof item === 'string' ? item : item.text;
       var label = typeof item === 'string' ? null : item.label;
       var currentText = text;
+      var insight = (opts.metaList && opts.metaList[idx]) ? opts.metaList[idx] : null;
 
       var card = document.createElement('div');
       card.className = 'result-card' + (idx === 0 && !label ? ' best' : '');
+      if (insight && insight.subtext) card.title = 'What she might read into it: ' + insight.subtext;
 
       var top = document.createElement('div'); top.className = 'r-top';
       var badge = document.createElement('span');
@@ -352,6 +252,24 @@
       top.appendChild(badge); top.appendChild(meta);
 
       var p = document.createElement('p'); p.className = 'r-text'; p.textContent = currentText;
+
+      if (insight && (insight.why || typeof insight.risk === 'number')) {
+        var insightRow = document.createElement('div'); insightRow.className = 'r-insight';
+        var risk = typeof insight.risk === 'number' ? insight.risk : null;
+        insightRow.innerHTML = '';
+        if (risk !== null) {
+          var riskTag = document.createElement('span');
+          riskTag.className = 'risk-tag' + (risk >= 55 ? ' hot' : risk >= 30 ? ' warm' : ' cool');
+          riskTag.textContent = 'RISK ' + risk;
+          insightRow.appendChild(riskTag);
+        }
+        if (insight.why) {
+          var why = document.createElement('span');
+          why.className = 'why-note';
+          why.textContent = insight.why;
+          insightRow.appendChild(why);
+        }
+      }
 
       var actions = document.createElement('div'); actions.className = 'r-actions';
       var copyBtn = document.createElement('button'); copyBtn.className = 'copy-btn'; copyBtn.textContent = 'Copy';
@@ -402,7 +320,9 @@
         actions.appendChild(editBtn);
       }
 
-      card.appendChild(top); card.appendChild(p); card.appendChild(actions);
+      card.appendChild(top); card.appendChild(p);
+      if (insight && (insight.why || typeof insight.risk === 'number')) card.appendChild(insightRow);
+      card.appendChild(actions);
       card.style.animationDelay = (idx * 0.1) + 's';
       container.appendChild(card);
     });
@@ -422,7 +342,7 @@
     if (sparkWrap && sparkSvg) {
       var traj = result.trajectory || [];
       if (traj.length >= 2) {
-        sparkWrap.style.display = 'block';
+        sparkWrap.classList.remove('hidden');
         sparkSvg.innerHTML = '';
         var W = 260, H = 64;
         var pts = traj.map(function (v, i) {
@@ -445,7 +365,7 @@
         sparkSvg.appendChild(line);
         sparkSvg.appendChild(dot);
       } else {
-        sparkWrap.style.display = 'none';
+        sparkWrap.classList.add('hidden');
       }
     }
   }
@@ -568,8 +488,8 @@
     if (!msg) { $('herMsg').focus(); toast('Paste her last message first'); return; }
     var btn = $('generateBtn');
 
-    function finishWith(lines, interest, meta, toastMsg) {
-      renderCards($('results'), lines, { editable: true, vibe: currentVibe, meta: meta });
+    function finishWith(lines, interest, meta, toastMsg, metaList) {
+      renderCards($('results'), lines, { editable: true, vibe: currentVibe, meta: meta, metaList: metaList || null });
       lines.forEach(function (l) { addHistory(typeof l === 'string' ? l : l.text, currentVibe); });
       lines.forEach(function (l) { recentTexts.push(typeof l === 'string' ? l : l.text); });
       recentTexts = recentTexts.slice(-40);
@@ -601,6 +521,11 @@
     renderSkeletons($('results'));
 
     if (aiState.live) {
+      var styleDNA = window.RizzStyleDNA || null;
+      if (!styleDNA) {
+        try { styleDNA = JSON.parse(localStorage.getItem('rizzify_style_dna') || 'null'); } catch (eDna) { styleDNA = null; }
+      }
+      var thread = window.RizzEngine.detectThreadState($('contextTxt').value, msg);
       apiPost('/api/reply', {
         msg: msg,
         context: $('contextTxt').value,
@@ -610,11 +535,13 @@
         vibe: currentVibe,
         lang: currentLang,
         goal: $('goalSel').value,
-        spicy: parseInt(spicyRange.value, 10)
+        spicy: parseInt(spicyRange.value, 10),
+        style_dna: styleDNA || undefined,
+        thread_state: thread || undefined
       }, 60000)
         .then(function (data) {
           if (!data.replies || !data.replies.length) throw new Error('empty replies');
-          finishWith(data.replies, data.interest, currentVibe + ' mode', 'Fresh replies generated via live engine');
+          finishWith(data.replies, data.interest, currentVibe + ' mode', 'Fresh replies generated via live engine', Array.isArray(data.meta) ? data.meta : null);
         })
         .catch(function () {
           localFallback('Live engine unavailable — generated locally');
@@ -828,7 +755,9 @@
   /* ---------- PRACTICE MODE ---------- */
   var practiceState = null;
   var practicePersona = 'sweet';
+  var practiceMode = 'normal';
   bindPills('practicePersonas', 'persona', function (v) { practicePersona = v; });
+  bindPills('practiceModes', 'mode', function (v) { practiceMode = v; startPractice(); });
 
   function practiceBubble(role, text) {
     var wrap = document.createElement('div');
@@ -849,9 +778,14 @@
   }
   function startPractice() {
     var name = $('practiceName').value.trim() || 'Sarah';
-    practiceState = window.RizzPractice.create(practicePersona, name);
+    practiceState = window.RizzPractice.create(practicePersona, name, practiceMode);
     $('practiceMsgs').innerHTML = '';
-    $('practiceFeedback').textContent = 'Say something and she will reply. Watch the meter.';
+    $('practiceFeedback').textContent = {
+      normal: 'Say something and she will reply. Watch the meter.',
+      dry: 'Dry-texter mode — she answers "k", "lol", "hmm" unless your message is genuinely specific and well-sized.',
+      delayed: 'Delayed mode — she takes her time. Double-text before she replies and interest drops.',
+      test: 'Shit-test mode — every few turns she tests you. Playful and unbothered passes; over-explaining fails.'
+    }[practiceState.mode] || 'Say something and she will reply. Watch the meter.';
     $('practiceToGenerator').classList.add('hidden');
     setPracticeRing(practiceState.interest);
     $('practiceStage').textContent = practiceState.stage;
@@ -861,10 +795,31 @@
     var text = (raw || '').trim();
     if (!text || !practiceState) return;
     practiceBubble('user', text);
+
+    /* Delayed mode: sending while her reply is pending = double-texting. */
+    if (practiceState.mode === 'delayed' && practiceState.awaiting) {
+      var dt = window.RizzPractice.doubleText(practiceState);
+      if (dt) {
+        var fbNow = $('practiceFeedback');
+        fbNow.innerHTML = '';
+        var dNow = document.createElement('span');
+        dNow.className = 'fb-delta ' + (dt.delta >= 0 ? 'pos' : 'neg');
+        dNow.textContent = (dt.delta >= 0 ? '+' : '') + dt.delta;
+        fbNow.appendChild(dNow);
+        fbNow.appendChild(document.createTextNode(' ' + dt.feedback));
+        setPracticeRing(practiceState.interest);
+        $('practiceStage').textContent = practiceState.stage;
+        return;
+      }
+    }
+
+    practiceState.awaiting = true;
     var typing = practiceBubble('her', '');
     typing.querySelector('.bubble-body').innerHTML = '<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>';
+    var delay = practiceState.mode === 'delayed' ? (2200 + Math.floor(Math.random() * 1800)) : 700;
     setTimeout(function () {
       var res = window.RizzPractice.reply(practiceState, text);
+      practiceState.awaiting = false;
       typing.querySelector('.bubble-body').textContent = res.reply;
       setPracticeRing(res.interest);
       $('practiceStage').textContent = res.stage;
@@ -880,7 +835,7 @@
       btn.dataset.text = res.reply;
       var log = $('practiceMsgs');
       log.scrollTop = log.scrollHeight;
-    }, 700);
+    }, delay);
   }
   $('practiceStart').addEventListener('click', startPractice);
   $('practiceSend').addEventListener('click', function () { var v = $('practiceInput').value; $('practiceInput').value = ''; sendPractice(v); });
@@ -954,6 +909,14 @@
       var chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = w; tw.appendChild(chip);
     });
     $('applyStyleBtn').dataset.length = s.suggestedLength;
+    window.RizzStyleDNA = {
+      avg_len: s.avgLen || 0,
+      question_rate: s.questionRate || 0,
+      emoji_rate: s.emojiRate || 0,
+      language_mix: String(s.styleLabel || '').slice(0, 40),
+      top_words: (s.topWords || []).slice(0, 6)
+    };
+    try { localStorage.setItem('rizzify_style_dna', JSON.stringify(window.RizzStyleDNA)); } catch (e) { /* private mode */ }
     toast('Style analyzed');
   });
   $('applyStyleBtn').addEventListener('click', function () {
@@ -1047,7 +1010,21 @@
       setupModal.addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
     }
 
-    /* Check backend status for the sidebar badge */
-    checkAiHealth();
+    /* Backend status for the sidebar badge — single shared health call
+       (wingman.js subscribes to the same result, no racing requests). */
+    window.RizzShared.healthSync(function (data) {
+      aiState.checked = true;
+      if (data && data.live) {
+        aiState.live = true;
+        aiState.provider = data.provider || 'none';
+        aiState.model = data.model || '';
+        aiState.vision = !!data.vision;
+      }
+      updateAiBadge();
+      if (!data || !data.live) {
+        var txt = $('aiStatusText');
+        if (txt && !aiState.live) txt.textContent = 'Demo mode — server not found';
+      }
+    });
   })();
 })();

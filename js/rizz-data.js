@@ -12,9 +12,9 @@
 var INTENT_SPECIFIC = {
   greeting: {
     smooth: ["Hii 😌 kaise ho? Aaj din kaisa gaya tumhara, sunao kuch interesting.", "Heyy, sunao... aaj mood smile wala hai ya thoda serious?"],
-    funny: ["Hii 😂 reply karne ke liye shukriya! Aaj president sahiba free hui hain?", "Hi hi... aaj itni jaldi reply? Koi khaas wajah hai ya main special ho gaya? 😎"],
+    funny: ["Hii 😂 aaj to time pe reply — record toot gaya kisi ke yahan?", "Hi hi... itni jaldi reply? Main to shade tayyar kar chuka tha 3 din ke liye 😎"],
     romantic: ["Hii ❤️ tumhara message dekh ke hi din acha ho gaya. Kaisi ho tum?", "Heyy... tumhe yaad kar raha tha, aur tum aa gayi. Kaisi ho?"],
-    savage: ["Hii 😎 bolo, aaj mujhse baat karne ka proper mood hai ya sirf timepass?", "Oh finally reply... socha attitude queen boht busy hai 😏"],
+    savage: ["Hii 😎 bolo, aaj mood hai ya sirf formalities nibha rahi ho?", "Oh finally reply... main to soch raha tha default greeting pe atak gaya 😏"],
     flirty: ["Hii 😏 tum 'hi' bhi itne cute style mein bolti ho... kaise ho?", "Heyy 😌 tumhara hi dekh ke din ban gaya, ab aage sunao?"]
   },
   sad: {
@@ -26,9 +26,9 @@ var INTENT_SPECIFIC = {
   },
   busy: {
     smooth: ["Busy rehna achi baat hai, lekin apne liye bhi waqt nikala karo 😌 kuch der meri baatein bhi sun liya karo.", "Samajh gaya... kaam zaroori hai. Bas jab free ho, mujhe yaad kar lena."],
-    funny: ["Itni busy ke reply 3 ghante baad? 😂 NASA mein job mil gayi hai kya tumhe?", "Busy ho gayi ho to kam az kam ek 'hi' to bhej diya karo, main wait karte karte so jata hoon 😭"],
+    funny: ["3 ghante ka gap aur phir perfect reply — tum reply draft kar ke rakhti ho kya 😂", "Busy ho to ek 'hi' hi bhej do, lambi chitthi ki zaroorat nahi 😭"],
     romantic: ["Busy ho, par apna khayal rakhna ❤️ kaam ke saath saath aaram bhi zaroori hai...", "Tum busy hoti ho to baat yaad aati hai... free ho ke zaroor batana, miss kar raha hoon."],
-    savage: ["Busy queen sahiba 😎 phir bhi reply kar diya, matlab main thoda special hoon na?", "Itni busy ho ke time nahi milta... chalo maan lete hain tum important ho 😏"],
+    savage: ["Schedule se nikal ke reply — ab to maan na pare, thoda to special hoon 😎", "Itni busy ho ke time nahi milta... theek hai, tumhari list mein main kahan atka hoon? 😏"],
     flirty: ["Busy rehna suit karta hai tum par 😏 bas mujhe bhool mat jana kaam ke chakkar mein.", "Kaam karo, main wait kar lunga... par conversation adhoori chhor ke mat jana 😌"]
   },
   compliment: {

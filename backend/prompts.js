@@ -64,6 +64,41 @@ const ELITE_RULES = [
 
 const VIBES_FIELD = '"vibes": exactly 3 short 2-word vibe tags for the replies, same order (e.g. "Playful Tease", "Smooth & Direct", "Witty Callback").';
 
+const META_FIELD = [
+  '"meta": array of exactly 3 objects aligned with the replies, same order, each:',
+  '  {"risk": integer 0-100 awkwardness/cringe risk of sending it (low = safe, high = bold gamble),',
+  '   "subtext": what she might read between the lines (short English),',
+  '   "why": one short English clause on why this line works for this moment}'
+].join('\n');
+
+function styleDnaLine(dna) {
+  if (!dna || typeof dna !== 'object') return '';
+  const clean = {
+    avg_words_per_message: Math.max(0, Math.min(60, Number(dna.avg_len) || 0)),
+    question_rate_pct: Math.max(0, Math.min(100, Number(dna.question_rate) || 0)),
+    emoji_rate_pct: Math.max(0, Math.min(100, Number(dna.emoji_rate) || 0)),
+    language_mix: str(dna.language_mix, 40),
+    top_words: Array.isArray(dna.top_words) ? dna.top_words.slice(0, 6).map(w => str(w, 24)) : []
+  };
+  if (!clean.avg_words_per_message && !clean.top_words.length) return '';
+  return 'USER STYLE DNA (match this voice so replies sound like the user actually wrote them): ' + JSON.stringify(clean);
+}
+
+function threadLine(ts) {
+  if (!ts || typeof ts !== 'object') return '';
+  const stages = ['opener', 'banter', 'recovery', 'dry_reply', 'close'];
+  const stage = stages.indexOf(str(ts.stage, 20)) !== -1 ? str(ts.stage, 20) : 'banter';
+  const callbacks = Array.isArray(ts.callbacks) ? ts.callbacks.slice(0, 3).map(c => str(c, 40)).filter(Boolean) : [];
+  const notes = {
+    opener: 'Conversation stage: OPENER — first message, zero shared history, hook on one detail.',
+    banter: 'Conversation stage: BANTER — back-and-forth is live; keep tension and momentum.',
+    recovery: 'Conversation stage: RECOVERY — vibe dipped or apology happened; rebuild light, no pressure, no over-explaining.',
+    dry_reply: 'Conversation stage: DRY-REPLY RESCUE — her last reply is dry ("k", "lol", "hmm"); break the pattern boldly instead of asking another flat question.',
+    close: 'Conversation stage: CLOSE — plans are on the table; lock a concrete day/place/time confidently.'
+  };
+  return notes[stage] + (callbacks.length ? ' CALLBACK MATERIAL (naturally reference one of her earlier topics): ' + JSON.stringify(callbacks) + '.' : '');
+}
+
 /* ---------- Reply Generator ---------- */
 function buildReply(input) {
   const system = [
@@ -74,9 +109,11 @@ function buildReply(input) {
     SAFETY,
     'Task: write exactly 3 ready-to-send replies for the user to send next. Reply #1 must be the strongest. Each reply must respond DIRECTLY to her exact last words and fit the whole conversation flow. Make them distinct (different angles, not the same joke rewritten), short and natural (1-3 sentences each). Reference specific words from her last message or the chat context, and use the bio detail when it fits. Goal: ' + str(input.goal, 40) + '.',
     ELITE_RULES,
+    threadLine(input.thread_state),
+    styleDnaLine(input.style_dna),
     'Also produce 3 chat-aware pickup lines, 2 comebacks, a quick read of her vibe and one next-move tag set:',
     EXTRA_FIELDS,
-    'Also estimate her interest from the full context. "read" and "tip" must always be in English. Return ONLY valid JSON: {"replies": ["...", "...", "..."], "vibes": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}'
+    'Also estimate her interest from the full context. "read" and "tip" must always be in English. Return ONLY valid JSON: {"replies": ["...", "...", "..."], "vibes": ["...", "...", "..."], "meta": [{"risk": 0, "subtext": "...", "why": "..."}, {"risk": 0, "subtext": "...", "why": "..."}, {"risk": 0, "subtext": "...", "why": "..."}], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}'
   ].join('\n');
 
   const user = JSON.stringify({
@@ -104,11 +141,14 @@ function buildVision(input) {
     langLine(input.lang),
     vibeLine(input.vibe, input.spicy),
     ELITE_RULES,
+    threadLine(input.thread_state),
+    styleDnaLine(input.style_dna),
     SAFETY,
     EXTRA_FIELDS,
     VIBES_FIELD,
+    META_FIELD,
     '"read" and "tip" must always be in English.',
-    'Return ONLY valid JSON: {"extractedChat": "...", "lastMessage": "...", "replies": ["...", "...", "..."], "vibes": ["...", "...", "..."], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}. If the screenshot is blurry, extract the readable parts best-effort and leave unclear parts out instead of inventing messages.'
+    'Return ONLY valid JSON: {"extractedChat": "...", "lastMessage": "...", "replies": ["...", "...", "..."], "vibes": ["...", "...", "..."], "meta": [{"risk": 0, "subtext": "...", "why": "..."}, {"risk": 0, "subtext": "...", "why": "..."}, {"risk": 0, "subtext": "...", "why": "..."}], "openers": ["...", "...", "..."], "comebacks": ["...", "..."], "read": "...", "tip": "...", "interest": ' + INTEREST_SCHEMA + '}. If the screenshot is blurry, extract the readable parts best-effort and leave unclear parts out instead of inventing messages.'
   ].join('\n');
 
   const user = 'Extra context from the user: ' + JSON.stringify({
@@ -143,6 +183,7 @@ function buildPickups(input) {
     langLine(input.lang),
     vibeLine(input.vibe, 3),
     ELITE_RULES,
+    threadLine(input.thread_state),
     SAFETY,
     'Make them specific: anchor each opener to one concrete detail from the topic, her bio, or her actual words. Short, confident, easy and tempting to answer. Opener #1 strongest. No cringe rhyming pickup lines, no AI slop.',
     'If the user supplies her last message or chat context, tie at least two openers directly to her actual words or interests instead of using generic lines.',
@@ -167,8 +208,8 @@ function buildImprove(input) {
     langLine(input.lang),
     vibeLine(input.vibe, 3),
     SAFETY,
-    'Versions (in this order): "✨ Vibe Version" (same meaning, chosen vibe, polished), "🧹 Clean & Crisp" (grammar/flow fixed, neutral), "⚡ Short & Sweet" (shortest punchy version).',
-    'Return ONLY valid JSON: {"results": [{"label": "✨ Vibe Version", "text": "..."}, {"label": "🧹 Clean & Crisp", "text": "..."}, {"label": "⚡ Short & Sweet", "text": "..."}]}'
+    'Versions (in this order): "Vibe Version" (same meaning, chosen vibe, polished), "Clean & Crisp" (grammar/flow fixed, neutral), "Short & Sweet" (shortest punchy version).',
+    'Return ONLY valid JSON: {"results": [{"label": "Vibe Version", "text": "..."}, {"label": "Clean & Crisp", "text": "..."}, {"label": "Short & Sweet", "text": "..."}]}'
   ].join('\n');
 
   const user = JSON.stringify({ draft_reply: str(input.draft, 1500) }, null, 2);

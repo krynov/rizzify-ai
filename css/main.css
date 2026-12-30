@@ -8,11 +8,11 @@
    ============================================================ */
 
 :root{
-  --bg:#0b0b12;
+  --bg:#0a0a0e;
   --bg-soft:#12121d;
-  --panel:#151522;
-  --panel-2:#1a1a2b;
-  --border:rgba(255,255,255,.09);
+  --panel:#141419;
+  --panel-2:#1a1a20;
+  --border:rgba(255,255,255,.07);
   --border-strong:rgba(255,255,255,.16);
   --text:#f4f2ff;
   --muted:#a49fc4;
@@ -26,7 +26,11 @@
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{font-family:'Segoe UI',system-ui,-apple-system,'Inter',Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+body{font-family:'Inter','Segoe UI',system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+.brand-name,.view-head h1,.panel-head h3,.r-badge,.nav-btn{font-family:'Space Grotesk','Inter',system-ui,sans-serif}
+.brand-name,.view-head h1{letter-spacing:.01em}
+.view-head h1{letter-spacing:-.015em}
+.ring-center span,#quotaText,.side-stats b,#wmScore,.meter-stage,.r-label,.risk-tag,.fb-delta{font-variant-numeric:tabular-nums}
 body::before{content:none}
 button{font-family:inherit}
 input,textarea,select{font-family:inherit}
@@ -409,4 +413,43 @@ select:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .result-card, .copy-all, .vibe-pill { transition: none !important; animation: none !important; }
+}
+
+/* ============================================================
+   REFACTOR LAYER — inline-style replacements + v2 upgrades
+   ============================================================ */
+.setup-btn{margin:0 0 14px}
+.palette-btn{margin-top:8px}
+.drop-hint-icon{color:var(--muted);margin:0 auto 8px;display:block}
+.results-pad{margin-top:20px}
+.f-label-gap{margin-top:14px}
+.stage-center{text-align:center}
+#practiceMsgs{min-height:340px}
+.note-pad{padding:4px 0 0}
+.panel-head-gap{margin-top:18px}
+.setup-code{display:block;background:#0c0c16;border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-top:7px;font-size:12.5px;overflow-x:auto}
+.txt-green{color:var(--green)}
+.txt-white{color:#fff}
+.setup-note{color:var(--muted);font-size:13px;margin-top:12px;line-height:1.65}
+
+/* per-reply insight row (risk / why it works) */
+.r-insight{display:flex;align-items:center;gap:8px;margin-top:9px;padding-top:9px;border-top:1px dashed rgba(255,255,255,.10)}
+.risk-tag{font-family:'Space Grotesk','Inter',sans-serif;font-size:10px;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:6px;border:1px solid}
+.risk-tag.cool{color:#7ee0b0;border-color:rgba(46,229,157,.35);background:rgba(46,229,157,.08)}
+.risk-tag.warm{color:#ffcf7d;border-color:rgba(255,179,71,.35);background:rgba(255,179,71,.08)}
+.risk-tag.hot{color:#ff8f9c;border-color:rgba(255,84,112,.4);background:rgba(255,84,112,.10)}
+.why-note{font-size:12px;color:var(--muted);line-height:1.45}
+
+/* redaction tool */
+.wm-shot{position:relative}
+.wm-redact-canvas{position:absolute;inset:0;width:100%;height:calc(100% - 0px);cursor:crosshair;z-index:3;touch-action:none}
+.wm-redact-bar{display:flex;gap:8px;justify-content:center;margin-top:10px}
+.wm-redact-bar .btn-mini{font-size:11.5px;padding:5px 12px}
+.wm-shot.redacting img{opacity:.92}
+
+/* thread arc chip (wingman) */
+.arc-chip{display:inline-block;margin-top:8px;font-family:'Space Grotesk','Inter',sans-serif;font-size:10.5px;font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+
+@media (prefers-reduced-motion: reduce){
+  .result-card,.copy-all,.vibe-pill,.nav-btn,.btn-soft{transition:none!important;animation:none!important}
 }

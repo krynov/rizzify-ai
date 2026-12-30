@@ -89,7 +89,7 @@ window.RizzEngine = (function () {
   function generateReplies(opts) {
     var msg = (opts.msg || '').trim();
     var vibe = effectiveVibe(opts.vibe || 'smooth', opts.spicy || 3);
-    var lang = opts.lang === 'english' ? 'english' : 'roman';
+    var lang = opts.lang === 'english' ? 'english' : (opts.lang === 'mix' ? 'mix' : 'roman');
     var intent = opts.goal && opts.goal !== 'auto' ? opts.goal : detectIntent(msg);
 
     var vars = {
@@ -118,10 +118,12 @@ window.RizzEngine = (function () {
     }
     lines = lines.concat(pool);
 
-    /* Generic vibe bank se baaki lines */
-    var generic = shuffle((typeof LINES !== 'undefined' && LINES[vibe] && LINES[vibe][lang]) ? LINES[vibe][lang] : []);
-    if (opts.lang === 'mix' && typeof LINES !== 'undefined' && LINES[vibe] && LINES[vibe].english) {
-      generic = generic.concat(shuffle(LINES[vibe].english));
+    /* Generic vibe bank se baaki lines. Mix = roman base + english blend,
+       taake english / roman / mix teeno alag feel dein. */
+    var bankLang = (lang === 'english') ? 'english' : 'roman';
+    var generic = shuffle((typeof LINES !== 'undefined' && LINES[vibe] && LINES[vibe][bankLang]) ? LINES[vibe][bankLang] : []);
+    if (lang === 'mix' && typeof LINES !== 'undefined' && LINES[vibe] && LINES[vibe].english) {
+      generic = shuffle(generic.concat(LINES[vibe].english.slice(0, 3)));
     }
     lines = lines.concat(generic);
 
@@ -446,8 +448,52 @@ window.RizzEngine = (function () {
     var bank;
     if (opts.lang === 'english') bank = ENGLISH_PICKUPS.slice();
     else bank = (PICKUP_TEMPLATES[scenario] || PICKUP_TEMPLATES.instagram).slice();
+    if (opts.lang === 'mix') bank = bank.concat(ENGLISH_PICKUPS.slice(0, 2));
 
     return shuffle(bank).map(function (l) { return fillLine(l, vars); }).slice(0, 3);
+  }
+
+  /* ---------- THREAD STATE & ARC TRACKING ----------
+     Reads the whole pasted chat + her last message and classifies
+     where the conversation actually is, so replies fit the moment:
+     opener / banter / recovery / dry_reply / close. Also mines
+     callback material (distinctive words from HER earlier bubbles)
+     so the AI can reference shared history instead of replying flat. */
+  var DRY_RE = /^\s*(k+|ok+|okay|hmm+|hm+|lol+|lmao|fine|acha|achha|theek|thik|idk|whatever|jk|oh|ohh+|nice|cool)[\s!.]*$/i;
+  var RECOVERY_RE = /\b(sorry|ghalti|ghalati|maaf|naraz|gussa|angry|my fault|my bad|mesed up|messed up)\b/i;
+  var CLOSE_RE = /\b(ghoomne|ghumne|cafe|coffee|milte|milne|meet|meetup|date|plan|plans|chalen|chalte|free ho|weekend|friday|saturday)\b/i;
+
+  function detectThreadState(chatText, lastMsg) {
+    var chat = String(chatText || '');
+    var last = String(lastMsg || '').trim();
+    if (!chat.trim() && !last) {
+      return { stage: 'opener', callbacks: [], note: 'No conversation yet — this is the first message.' };
+    }
+
+    var bubbles = chat.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var herBubbles = bubbles.filter(function (l) { return /^(her|she)\s*:/i.test(l); });
+    var meBubbles = bubbles.filter(function (l) { return /^me\s*:/i.test(l); });
+
+    /* Callbacks: distinctive words from her earlier bubbles (not the last line) */
+    var earlier = herBubbles.slice(0, Math.max(0, herBubbles.length - 1)).join(' ').toLowerCase();
+    var stop = {};
+    ('the a an and with that this what when where your you her she for have has just like about really from they them was were will would can could our are is am been very much more some there here dont dont didnt cant cant know think kya hai ho hoga hogi karti karo kar rahi tha thi na nahi acha achha matlab basically actually').split(' ').forEach(function (w) { stop[w] = 1; });
+    var words = (earlier.match(/[a-z]{4,}/g) || []).filter(function (w) { return !stop[w]; });
+    var freq = {};
+    words.forEach(function (w) { freq[w] = (freq[w] || 0) + 1; });
+    var callbacks = Object.keys(freq).sort(function (a, b) { return freq[b] - freq[a]; }).slice(0, 3);
+
+    /* Stage classification */
+    var lastIsDry = last && DRY_RE.test(last);
+    if (lastIsDry) return { stage: 'dry_reply', callbacks: callbacks, note: 'Her last reply is dry — rescue the thread with a pattern break, not another question.' };
+    if (RECOVERY_RE.test(chat) && meBubbles.length && RECOVERY_RE.test(meBubbles[meBubbles.length - 1])) {
+      return { stage: 'recovery', callbacks: callbacks, note: 'You apologised or she pulled back — rebuild lightly, zero pressure.' };
+    }
+    if (CLOSE_RE.test(chat) && CLOSE_RE.test(last || chat)) {
+      return { stage: 'close', callbacks: callbacks, note: 'Plans are on the table — lock the detail (day, place, time) with confidence.' };
+    }
+    if (!herBubbles.length && !last) return { stage: 'opener', callbacks: [], note: 'First message territory.' };
+    return { stage: 'banter', callbacks: callbacks, note: 'Back-and-forth is live — keep the tease and momentum going.' };
   }
 
   /* ---------- 5) REPLY IMPROVER ---------- */
@@ -469,19 +515,19 @@ window.RizzEngine = (function () {
     /* Style version: greeting/sorry/compliment ho to ready templates se */
     var specific = (opts.lang !== 'english' && typeof INTENT_SPECIFIC !== 'undefined' && INTENT_SPECIFIC[intent] && INTENT_SPECIFIC[intent][vibe]) || null;
     if (specific) {
-      out.push({ label: '✨ Vibe Version', text: pick(specific) });
+      out.push({ label: 'Vibe Version', text: pick(specific) });
     } else {
       var suffix = INTENT_EMOJI[vibe] || ' 😌';
       var addQ = ''; if (cleaned.indexOf('?') === -1) addQ = (opts.lang === 'english') ? ' — what do you think?' : ' — tum kya kehti ho?';
-      out.push({ label: '✨ Vibe Version', text: cleaned.replace(/\.$/, '') + addQ + suffix });
+      out.push({ label: 'Vibe Version', text: cleaned.replace(/\.$/, '') + addQ + suffix });
     }
 
-    out.push({ label: '🧹 Clean & Crisp', text: cleaned });
+    out.push({ label: 'Clean & Crisp', text: cleaned });
 
     /* Short & sweet: pehla jumla + vibe emoji */
     var firstSentence = cleaned.split(/[.!?]/)[0].trim();
     if (firstSentence.length > 90) firstSentence = firstSentence.slice(0, 90) + '...';
-    out.push({ label: '⚡ Short & Sweet', text: firstSentence + (INTENT_EMOJI[vibe] || '') });
+    out.push({ label: 'Short & Sweet', text: firstSentence + (INTENT_EMOJI[vibe] || '') });
 
     /* duplicates hatao */
     var seen = {}, res = [];
@@ -499,6 +545,7 @@ window.RizzEngine = (function () {
     analyzeStyle: analyzeStyle,
     analyzeChat: analyzeChat,
     sentimentOf: sentimentOf,
-    extractChatKeywords: extractChatKeywords
+    extractChatKeywords: extractChatKeywords,
+    detectThreadState: detectThreadState
   };
 })();

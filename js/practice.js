@@ -68,6 +68,54 @@ window.RizzPractice = (function () {
     }
   };
 
+  /* ---------- SPARRING MODES ----------
+     Each mode warps her behaviour beyond the base persona:
+     dry     — she answers like a dry-texter ("k", "lol", "hmm") unless
+               your message is genuinely interesting (specific + sized right).
+     delayed — replies land after a pause; double-texting costs interest.
+     test    — she throws mild shit-tests; confident playful passes,
+               neediness or over-explaining fails.
+  */
+  var MODES = ['normal', 'dry', 'delayed', 'test'];
+
+  var DRY_TEXTS = ['k', 'lol', 'hmm', 'oh.', 'okay 😐', 'idk', 'maybe', 'sure'];
+  var DRY_TICKS = ['hmm okay.', 'lol.', 'and?', 'cool i guess', 'hmm'];
+  var TESTS = [
+    "you say this to every girl or am i special? 😏",
+    "you're probably this confident with everyone, right?",
+    "why are you even texting me so much?",
+    "you seem like the type who gets bored fast 😏",
+    "is this some pickup line you found online?"
+  ];
+  var TEST_PASS = [
+    'okay... that landed 😏 fair.',
+    'hmm. good answer. continuing 😌',
+    "i'll allow it 😏",
+    'fine, you held your ground. i like that.'
+  ];
+  var TEST_FAIL = [
+    'yea that was a test... and you kind of folded 😅',
+    'hmm, you over-explained. just relax next time.',
+    'you got a bit defensive there... it was only a question 😏'
+  ];
+
+  function isInterestingEnough(text) {
+    var words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length < 4 || words.length > 45) return false;
+    if (classify(text) === 'boring' || classify(text) === 'desperate') return false;
+    var specific = String(text || '').toLowerCase().match(/[a-z]{5,}/g) || [];
+    return specific.length >= 2;
+  }
+
+  function isShitTestResponse(text, state) {
+    var t = ' ' + String(text || '').toLowerCase() + ' ';
+    var needy = /(sorry|please|i was just|dont be|matlab|no no|believe me|i swear|really im|sach mein)/.test(t);
+    var overlong = String(text || '').split(/\s+/).filter(Boolean).length > 35;
+    var playful = /(haha|lol|😂|😏|obviously|obv|kinda|maybe|proving|challenge|test pass|deal)/.test(t);
+    var confident = String(text || '').trim().length > 0 && String(text || '').trim().length < 120 && !needy;
+    return { pass: (playful && confident && !overlong) || (confident && !overlong && !needy), needy: needy, overlong: overlong };
+  }
+
   var STOP = {};
   ('the and with that this what when your have just like about really your you are was were been does going tell something actually okay okayokay more then than them they into from tell about').split(' ').forEach(function (w) { STOP[w] = 1; });
 
@@ -112,28 +160,81 @@ window.RizzPractice = (function () {
     return tpl.split('{topic}').join(topic || 'that');
   }
 
-  function create(persona, name) {
+  function create(persona, name, mode) {
     var p = PERSONAS[persona] || PERSONAS.sweet;
-    var greeting = pick(p.greeting);
+    var m = MODES.indexOf(mode) !== -1 ? mode : 'normal';
+    var greeting = m === 'dry' ? 'hi' : pick(p.greeting);
     return {
       persona: PERSONAS[persona] ? persona : 'sweet',
+      mode: m,
       name: name || 'Sarah',
       interest: p.base,
       turn: 0,
       stage: stageOf(p.base),
       greeting: greeting,
-      lastReply: greeting
+      lastReply: greeting,
+      pendingReply: null,
+      lastUserAt: 0,
+      awaiting: false
     };
   }
 
   function reply(state, userText) {
     var p = PERSONAS[state.persona] || PERSONAS.sweet;
+    var mode = state.mode || 'normal';
     var kind = classify(userText);
     var delta = BASE_DELTA[kind] || 0;
+    var feedback = FEEDBACK[kind] || FEEDBACK.fallback;
+    var text = '';
     if (p.mods && p.mods[kind]) delta += p.mods[kind];
     if (String(userText || '').split(/\s+/).filter(Boolean).length > 45) {
       delta -= 6;
-      kind = kind === 'fallback' ? kind : kind;
+      feedback += ' (Also: that message was very long — keep it light.)';
+    }
+
+    /* ---- DRY-TEXTER MODE ---- */
+    if (mode === 'dry') {
+      state.turn += 1;
+      var interesting = isInterestingEnough(userText);
+      delta = interesting ? 7 : (kind === 'desperate' ? -8 : -3);
+      if (state.interest + delta >= 70) {
+        /* she warms up once you clear the bar a few times */
+        text = fill(pick(p[kind] && p[kind].length ? p[kind] : p.fallback), topicOf(userText));
+      } else {
+        text = pick(interesting ? DRY_TICKS : DRY_TEXTS);
+      }
+      feedback = interesting
+        ? 'Specific + right length — even a dry-texter has material to work with now.'
+        : 'Dry-texter mode: she needs something specific and sized right. Vague messages get "k".';
+      state.interest = clamp(Math.round(state.interest + delta), 5, 95);
+      state.stage = stageOf(state.interest);
+      state.lastReply = text;
+      return { reply: text, delta: delta, feedback: feedback, interest: state.interest, stage: state.stage, kind: kind };
+    }
+
+    /* ---- SHIT-TEST MODE ---- */
+    if (mode === 'test' && state.turn > 0 && state.turn % 3 === 1 && !state.testActive) {
+      /* every third turn she throws a test instead of a normal reply */
+      state.testActive = true;
+      state.turn += 1;
+      state.interest = clamp(Math.round(state.interest - 1), 5, 95);
+      state.stage = stageOf(state.interest);
+      state.lastReply = pick(TESTS);
+      return { reply: state.lastReply, delta: -1, feedback: 'Shit-test incoming. Stay playful and unbothered — do NOT over-explain or apologise.', interest: state.interest, stage: state.stage, kind: 'test' };
+    }
+    if (mode === 'test' && state.testActive) {
+      state.testActive = false;
+      var verdict = isShitTestResponse(userText, state);
+      delta = verdict.pass ? 7 : -7;
+      state.turn += 1;
+      state.interest = clamp(Math.round(state.interest + delta), 5, 95);
+      state.stage = stageOf(state.interest);
+      text = verdict.pass ? pick(TEST_PASS) : pick(TEST_FAIL);
+      feedback = verdict.pass
+        ? 'Test passed — playful, unbothered, right size. That is what raises her interest.'
+        : 'Test failed' + (verdict.needy ? ' — neediness read instantly.' : verdict.overlong ? ' — you over-explained.' : '. Stay light and confident.');
+      state.lastReply = text;
+      return { reply: text, delta: delta, feedback: feedback, interest: state.interest, stage: state.stage, kind: 'test' };
     }
 
     state.turn += 1;
@@ -157,5 +258,22 @@ window.RizzPractice = (function () {
     return { reply: text, delta: delta, feedback: feedback, interest: state.interest, stage: state.stage, kind: kind };
   }
 
-  return { create: create, reply: reply, stageOf: stageOf };
+  /* Delayed mode: user double-texted while her reply is pending. */
+  function doubleText(state) {
+    if ((state.mode || 'normal') !== 'delayed') return null;
+    state.doubleCount = (state.doubleCount || 0) + 1;
+    var delta = state.doubleCount === 1 ? -3 : -6;
+    state.interest = clamp(Math.round(state.interest + delta), 5, 95);
+    state.stage = stageOf(state.interest);
+    return {
+      delta: delta,
+      feedback: state.doubleCount === 1
+        ? 'Delayed mode: she has not replied yet — double-texting already costs patience points.'
+        : 'Delayed mode: second double-text. Chase kills the tension — wait it out.'
+    };
+  }
+
+  function modeOf(mode) { return MODES.indexOf(mode) !== -1 ? mode : 'normal'; }
+
+  return { create: create, reply: reply, stageOf: stageOf, doubleText: doubleText, modeOf: modeOf, MODES: MODES };
 })();
