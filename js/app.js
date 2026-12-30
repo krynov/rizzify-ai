@@ -752,32 +752,458 @@
     if (e.target === this) this.classList.remove('open');
   });
 
-  /* ---------- PRACTICE MODE ---------- */
+  /* ---------- PRACTICE MODE — live avatar + voice notes + chat sim ---------- */
   var practiceState = null;
   var practicePersona = 'sweet';
   var practiceMode = 'normal';
-  bindPills('practicePersonas', 'persona', function (v) { practicePersona = v; });
+  bindPills('practicePersonas', 'persona', function (v) { practicePersona = v; pvApplyPersona(); });
   bindPills('practiceModes', 'mode', function (v) { practiceMode = v; startPractice(); });
 
-  function practiceBubble(role, text) {
+  function pickArr(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+  /* ---------- avatar state machine ---------- */
+  var pvShell = $('pvShell');
+  var pvTimers = [];
+  var pvInts = [];
+  var pvMoodRevert = null;
+  var pvMuted = false;
+  var pvCallOn = false;
+  var pvCallT0 = 0;
+  function pvLater(fn, ms) { var t = setTimeout(fn, ms); pvTimers.push(t); return t; }
+  function pvEvery(fn, ms) { var t = setInterval(fn, ms); pvInts.push(t); return t; }
+  function pvStopAll() {
+    pvTimers.forEach(function (t) { clearTimeout(t); }); pvTimers = [];
+    pvInts.forEach(function (t) { clearInterval(t); }); pvInts = [];
+    if (pvMoodRevert) { clearTimeout(pvMoodRevert); pvMoodRevert = null; }
+  }
+  var PV_MOOD_LABEL = { happy: 'smiling', impressed: 'excited', annoyed: 'unimpressed', sarcastic: 'smirking', shy: 'shy — glancing away', thinking: 'thinking…' };
+  function pvIdleMood() { return ((window.RizzPractice.visuals || {})[practicePersona] || {}).mood || 'happy'; }
+  function pvSetMood(mood, holdMs) {
+    if (!pvShell) return;
+    pvShell.setAttribute('data-mood', mood);
+    var label = $('pvMood');
+    if (label) label.textContent = PV_MOOD_LABEL[mood] || 'live';
+    if (pvMoodRevert) clearTimeout(pvMoodRevert);
+    pvMoodRevert = setTimeout(function () {
+      pvMoodRevert = null;
+      var idle = pvIdleMood();
+      pvShell.setAttribute('data-mood', idle);
+      var lb = $('pvMood');
+      if (lb) lb.textContent = PV_MOOD_LABEL[idle] || 'live';
+    }, holdMs || 4200);
+  }
+  function pvApplyPersona() {
+    if (!pvShell) return;
+    pvShell.setAttribute('data-persona', practicePersona);
+    pvSetMood(pvIdleMood(), 1);
+    var v = (window.RizzPractice.visuals || {})[practicePersona] || {};
+    if ($('pvPersonaLabel')) $('pvPersonaLabel').textContent = v.label || '';
+    if ($('waDrawerPersona')) $('waDrawerPersona').textContent = v.label || '';
+    if ($('waDrawerLikes')) $('waDrawerLikes').textContent = v.likes || '';
+    if ($('waDrawerHates')) $('waDrawerHates').textContent = v.hates || '';
+  }
+  /* ambient life: blinks + fake bitrate jitter (run once, never cleared) */
+  setInterval(function () {
+    if (!pvShell) return;
+    pvShell.classList.add('blink');
+    setTimeout(function () { pvShell.classList.remove('blink'); }, 150);
+  }, 3600);
+  setInterval(function () {
+    var net = $('pvNet');
+    if (net) net.textContent = 'HD • ' + (690 + Math.floor(Math.random() * 280)) + ' kbps';
+  }, 2100);
+  /* micro-parallax: she subtly follows the pointer */
+  (function () {
+    var screen = $('pvScreen');
+    if (!screen || !screen.addEventListener) return;
+    screen.addEventListener('pointermove', function (e) {
+      var r = screen.getBoundingClientRect();
+      if (!r.width) return;
+      var nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+      var ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      var par = $('pvHeadPar');
+      if (par) par.setAttribute('transform', 'translate(' + (nx * 5).toFixed(1) + ' ' + (ny * 3.5).toFixed(1) + ')');
+    });
+    screen.addEventListener('pointerleave', function () {
+      var par = $('pvHeadPar');
+      if (par) par.setAttribute('transform', 'translate(0 0)');
+    });
+  })();
+
+  function waStatus(text, kind) {
+    var el = $('waStatus');
+    if (!el) return;
+    el.textContent = text || 'online';
+    el.classList.toggle('typing', kind === 'typing');
+    el.classList.toggle('call', kind === 'call');
+  }
+
+  /* ---------- video-call simulator ---------- */
+  function pvEnterCall(withVideo) {
+    if (!pvShell || pvCallOn) return;
+    pvCallOn = true;
+    pvCallT0 = Date.now();
+    pvShell.classList.add('in-call');
+    document.body.classList.add('pv-lock');
+    waStatus('connecting…', 'call');
+    pvLater(function () { if (pvCallOn) waStatus('in a call • 00:00', 'call'); }, 900);
+    pvEvery(function () {
+      if (!pvCallOn) return;
+      var s = Math.floor((Date.now() - pvCallT0) / 1000);
+      waStatus('in a call • ' + ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2), 'call');
+    }, 1000);
+    pvSetMood(withVideo ? 'happy' : 'thinking', 5000);
+    toast(withVideo ? 'Video call connected' : 'Voice call connected');
+  }
+  function pvExitCall() {
+    if (!pvShell || !pvCallOn) return;
+    pvCallOn = false;
+    pvShell.classList.remove('in-call');
+    document.body.classList.remove('pv-lock');
+    waStatus('online');
+    pvSetMood('sarcastic', 2400);
+    toast('Call ended');
+  }
+  var pvBtnVideo = $('pvBtnVideo'), pvBtnMic = $('pvBtnMic'), pvBtnFull = $('pvBtnFull'), pvBtnEnd = $('pvBtnEnd');
+  if (pvBtnVideo) pvBtnVideo.addEventListener('click', function () { pvEnterCall(true); });
+  if (pvBtnFull) pvBtnFull.addEventListener('click', function () { pvEnterCall(true); });
+  if (pvBtnEnd) pvBtnEnd.addEventListener('click', pvExitCall);
+  if (pvBtnMic) pvBtnMic.addEventListener('click', function () {
+    pvMuted = !pvMuted;
+    pvBtnMic.classList.toggle('off', pvMuted);
+    if (pvMuted) Voice.cancel();
+    toast(pvMuted ? 'Her voice muted' : 'Her voice unmuted');
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pvExitCall(); });
+  /* leaving the Practice view ends any simulated call */
+  document.addEventListener('click', function (e) {
+    if (pvCallOn && e.target && e.target.closest && e.target.closest('.nav-btn')) pvExitCall();
+  });
+  var waVideoBtn = $('waVideoBtn'), waPhoneBtn = $('waPhoneBtn'), waInfoBtn = $('waInfoBtn');
+  if (waVideoBtn) waVideoBtn.addEventListener('click', function () { pvEnterCall(true); });
+  if (waPhoneBtn) waPhoneBtn.addEventListener('click', function () { pvEnterCall(false); });
+  if (waInfoBtn) waInfoBtn.addEventListener('click', function () { $('waDrawer').classList.toggle('open'); });
+  var waDrawerClose = $('waDrawerClose');
+  if (waDrawerClose) waDrawerClose.addEventListener('click', function () { $('waDrawer').classList.remove('open'); });
+  var pvCallInput = $('pvCallInput'), pvCallSend = $('pvCallSend');
+  if (pvCallSend) pvCallSend.addEventListener('click', function () { var v = pvCallInput.value; pvCallInput.value = ''; sendPractice(v); });
+  if (pvCallInput) pvCallInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') pvCallSend.click(); });
+
+  /* ---------- TTS voice engine (her voice notes) ---------- */
+  var Voice = (function () {
+    var synth = window.speechSynthesis || null;
+    var voice = null;
+    function pickVoice() {
+      if (!synth) return;
+      var vs = [];
+      try { vs = synth.getVoices() || []; } catch (eV) { }
+      var prefs = ['samantha', 'zira', 'aria', 'jenny', 'google uk english female', 'google us english', 'female', 'woman'];
+      for (var i = 0; i < prefs.length; i++) {
+        for (var j = 0; j < vs.length; j++) {
+          if (vs[j].name && vs[j].name.toLowerCase().indexOf(prefs[i]) !== -1) { voice = vs[j]; return; }
+        }
+      }
+      for (var k = 0; k < vs.length; k++) { if (/^en/i.test(vs[k].lang || '')) { voice = vs[k]; return; } }
+      voice = vs[0] || null;
+    }
+    if (synth) {
+      pickVoice();
+      if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice);
+      else synth.onvoiceschanged = pickVoice;
+    }
+    var MOOD_TUNE = {
+      happy: { p: 0.08, r: 1.02 }, impressed: { p: 0.14, r: 1.06 }, annoyed: { p: -0.06, r: 1.05 },
+      sarcastic: { p: 0.02, r: 0.98 }, shy: { p: 0.07, r: 0.92 }, thinking: { p: 0, r: 0.95 }
+    };
+    return {
+      synth: synth,
+      supported: !!synth,
+      estSec: function (text) { return Math.max(2, Math.round(String(text || '').length / 13)); },
+      speak: function (text, persona, mood, rateMult, onend) {
+        if (!synth || pvMuted) { if (onend) setTimeout(onend, 0); return false; }
+        try { synth.cancel(); } catch (eC) { }
+        var u = new SpeechSynthesisUtterance(String(text));
+        if (voice) u.voice = voice;
+        var vp = ((window.RizzPractice.visuals || {})[persona] || {}).voice || { pitch: 1.3, rate: 1 };
+        var mt = MOOD_TUNE[mood] || { p: 0, r: 1 };
+        u.pitch = Math.max(0.1, Math.min(2, vp.pitch + mt.p));
+        u.rate = Math.max(0.1, Math.min(2, vp.rate * mt.r * (rateMult || 1)));
+        u.onend = function () { if (onend) onend(); };
+        u.onerror = function () { if (onend) onend(); };
+        synth.speak(u);
+        return true;
+      },
+      cancel: function () { if (synth) { try { synth.cancel(); } catch (eC2) { } } }
+    };
+  })();
+  window.RizzVoice = Voice;
+
+  /* ---------- listen-live toggle ---------- */
+  var listenTgl = $('practiceListen');
+  function listenOn() { return !!(listenTgl && listenTgl.checked); }
+  if (listenTgl) {
+    try { listenTgl.checked = localStorage.getItem('rizzListenLive') !== '0'; } catch (eLS) { }
+    listenTgl.addEventListener('change', function () {
+      try { localStorage.setItem('rizzListenLive', listenTgl.checked ? '1' : '0'); } catch (eLS2) { }
+      if (!listenTgl.checked) Voice.cancel();
+      toast(listenTgl.checked ? 'Listen Live — replies play as voice notes' : 'Text only — voice notes stay silent');
+    });
+  }
+
+  /* ---------- WhatsApp-style message pieces ---------- */
+  function nowTime() {
+    var d = new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  var TICKS_SVG = '<svg viewBox="0 0 18 10" width="16" height="9"><path d="M1 6l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 6l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function msgMeta(isUser) {
+    var meta = document.createElement('span');
+    meta.className = 'msg-meta';
+    var t = document.createElement('i');
+    t.textContent = nowTime();
+    meta.appendChild(t);
+    if (isUser) {
+      var tk = document.createElement('span');
+      tk.className = 'ticks';
+      tk.innerHTML = TICKS_SVG;
+      meta.appendChild(tk);
+    }
+    return meta;
+  }
+  function markRead(bubble) {
+    var t = bubble && bubble.querySelector('.ticks');
+    if (t) t.classList.add('read');
+  }
+  function addReaction(bubble, emoji) {
+    if (!bubble || !bubble.appendChild) return;
+    var chip = document.createElement('span');
+    chip.className = 'react-chip';
+    chip.textContent = emoji;
+    bubble.appendChild(chip);
+  }
+
+  function practiceBubble(role, text, opts) {
+    opts = opts || {};
     var wrap = document.createElement('div');
-    wrap.className = 'bubble ' + role;
-    var avatar = document.createElement('span'); avatar.className = 'bubble-avatar';
+    wrap.className = 'bubble ' + role + (opts.kind ? ' ' + opts.kind : '');
+    var avatar = document.createElement('span');
+    avatar.className = 'bubble-avatar';
     avatar.textContent = role === 'user' ? 'Y' : ((practiceState && practiceState.name) || 'H').charAt(0).toUpperCase();
-    var body = document.createElement('div'); body.className = 'bubble-body'; body.textContent = text;
-    wrap.appendChild(avatar); wrap.appendChild(body);
+    var body = document.createElement('div');
+    body.className = 'bubble-body';
+    var txt = document.createElement('span');
+    txt.className = 'msg-text';
+    txt.textContent = text;
+    body.appendChild(txt);
+    body.appendChild(msgMeta(role === 'user'));
+    if (opts.audioUrl) body.appendChild(userVoiceBubble(opts.audioUrl));
+    wrap.appendChild(avatar);
+    wrap.appendChild(body);
     var log = $('practiceMsgs');
     log.appendChild(wrap);
     log.scrollTop = log.scrollHeight;
     return wrap;
   }
+
+  /* ---------- voice-note bubble (her side): play, waveform, speed ---------- */
+  function herVoiceBubble(text, persona, mood) {
+    var row = document.createElement('div');
+    row.className = 'vn-row';
+    var playBtn = document.createElement('button');
+    playBtn.className = 'vn-play';
+    playBtn.title = 'Play voice note';
+    playBtn.innerHTML = '<svg viewBox="0 0 12 12" width="10" height="10"><path class="vn-ic-play" d="M2 1l9 5-9 5z" fill="currentColor"/><path class="vn-ic-pause" d="M2 1h3v10H2zM7 1h3v10H7z" fill="currentColor" style="display:none"/></svg>';
+    var bars = document.createElement('span');
+    bars.className = 'vn-bars';
+    var n = 22;
+    for (var i = 0; i < n; i++) {
+      var b = document.createElement('i');
+      b.style.height = (3 + Math.round(Math.abs(Math.sin(i * 1.7)) * 9 + Math.random() * 4)) + 'px';
+      b.style.animationDelay = (i * 0.045) + 's';
+      bars.appendChild(b);
+    }
+    var dur = document.createElement('span');
+    dur.className = 'vn-dur';
+    var est = Voice.estSec(text);
+    dur.textContent = '0:' + ('0' + est).slice(-2);
+    var spd = document.createElement('button');
+    spd.className = 'vn-speed';
+    spd.title = 'Playback speed';
+    var rates = [1, 1.5, 2], ri = 0;
+    spd.textContent = '1x';
+    row.appendChild(playBtn); row.appendChild(bars); row.appendChild(dur); row.appendChild(spd);
+    var playing = false, left = est, tick = null;
+    function setIcon(on) {
+      var p = playBtn.querySelector('.vn-ic-play'), q = playBtn.querySelector('.vn-ic-pause');
+      if (p) p.style.display = on ? 'none' : '';
+      if (q) q.style.display = on ? '' : 'none';
+      bars.classList.toggle('playing', on);
+    }
+    function stopUI() {
+      playing = false;
+      setIcon(false);
+      if (tick) { clearInterval(tick); tick = null; }
+      dur.textContent = '0:' + ('0' + est).slice(-2);
+    }
+    function start() {
+      if (playing) { Voice.cancel(); stopUI(); return; }
+      playing = true;
+      setIcon(true);
+      left = est;
+      dur.textContent = '0:' + ('0' + left).slice(-2);
+      tick = setInterval(function () {
+        left = Math.max(0, left - 1);
+        dur.textContent = '0:' + ('0' + left).slice(-2);
+        if (left <= 0 && tick) { clearInterval(tick); tick = null; }
+      }, 1000);
+      Voice.speak(text, persona, mood, rates[ri], stopUI);
+    }
+    playBtn.addEventListener('click', start);
+    spd.addEventListener('click', function () {
+      ri = (ri + 1) % rates.length;
+      spd.textContent = rates[ri] + 'x';
+      if (playing) { Voice.cancel(); Voice.speak(text, persona, mood, rates[ri], stopUI); }
+    });
+    return { row: row, auto: start, stop: stopUI };
+  }
+
+  /* user voice-note playback (recorded audio) */
+  function userVoiceBubble(url) {
+    var row = document.createElement('div');
+    row.className = 'vn-row vn-user';
+    var playBtn = document.createElement('button');
+    playBtn.className = 'vn-play';
+    playBtn.innerHTML = '<svg viewBox="0 0 12 12" width="10" height="10"><path class="vn-ic-play" d="M2 1l9 5-9 5z" fill="currentColor"/><path class="vn-ic-pause" d="M2 1h3v10H2zM7 1h3v10H7z" fill="currentColor" style="display:none"/></svg>';
+    var bars = document.createElement('span');
+    bars.className = 'vn-bars';
+    for (var i = 0; i < 18; i++) {
+      var b = document.createElement('i');
+      b.style.height = (3 + Math.round(Math.abs(Math.sin(i * 1.3)) * 8 + Math.random() * 3)) + 'px';
+      bars.appendChild(b);
+    }
+    var dur = document.createElement('span');
+    dur.className = 'vn-dur';
+    dur.textContent = 'voice';
+    row.appendChild(playBtn); row.appendChild(bars); row.appendChild(dur);
+    var audio = null, playing = false;
+    function setIcon(on) {
+      var p = playBtn.querySelector('.vn-ic-play'), q = playBtn.querySelector('.vn-ic-pause');
+      if (p) p.style.display = on ? 'none' : '';
+      if (q) q.style.display = on ? '' : 'none';
+      bars.classList.toggle('playing', on);
+    }
+    playBtn.addEventListener('click', function () {
+      if (!url) return;
+      if (playing) { try { audio.pause(); } catch (eP) { } setIcon(false); playing = false; return; }
+      if (!audio) {
+        audio = new Audio(url);
+        audio.onended = function () { setIcon(false); playing = false; };
+        audio.onloadedmetadata = function () {
+          if (isFinite(audio.duration)) dur.textContent = '0:' + ('0' + Math.min(59, Math.round(audio.duration))).slice(-2);
+        };
+      }
+      setIcon(true); playing = true;
+      try { audio.play(); } catch (ePlay) { setIcon(false); playing = false; }
+    });
+    return row;
+  }
+
+  /* ---------- record a voice note (user side) ---------- */
+  var MicRec = {
+    rec: null, chunks: [], recog: null, finalText: '', stream: null, t0: 0, timer: null,
+    active: false, onStop: null,
+    recSupported: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder),
+    txtSupported: !!(window.SpeechRecognition || window.webkitSpeechRecognition)
+  };
+  var micBtn = $('practiceMic'), micBar = $('micRec'), micTimeEl = $('micTime');
+  function micFinish(url, send) {
+    var transcript = (MicRec.finalText || '').trim();
+    MicRec.finalText = '';
+    try { if (MicRec.stream) MicRec.stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (eT) { }
+    MicRec.stream = null;
+    if (send && transcript) sendPractice(transcript, { audioUrl: url });
+    else if (send) toast('Voice clear nahi samajh aayi — text mein likh do');
+    else toast('Recording cancelled');
+  }
+  function micStop(send) {
+    if (!MicRec.active) return;
+    MicRec.active = false;
+    if (MicRec.timer) { clearInterval(MicRec.timer); MicRec.timer = null; }
+    if (micBar) micBar.classList.add('hidden');
+    micBtn.classList.remove('rec');
+    MicRec.onStop = function (url) { micFinish(url, send); };
+    var stopped = false;
+    try { if (MicRec.rec && MicRec.rec.state !== 'inactive') { MicRec.rec.stop(); stopped = true; } } catch (eR) { }
+    MicRec.rec = null;
+    try { if (MicRec.recog) MicRec.recog.stop(); } catch (eR2) { }
+    MicRec.recog = null;
+    if (!stopped) MicRec.onStop(null);
+  }
+  if (micBtn) {
+    if (!MicRec.recSupported) micBtn.classList.add('hidden');
+    else micBtn.addEventListener('click', function () {
+      if (MicRec.active) { micStop(true); return; }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        MicRec.stream = stream;
+        MicRec.chunks = [];
+        MicRec.finalText = '';
+        MicRec.active = true;
+        MicRec.t0 = Date.now();
+        try {
+          MicRec.rec = new MediaRecorder(stream);
+          MicRec.rec.ondataavailable = function (e) { if (e.data && e.data.size) MicRec.chunks.push(e.data); };
+          MicRec.rec.onstop = function () {
+            var url = null;
+            try { url = URL.createObjectURL(new Blob(MicRec.chunks, { type: 'audio/webm' })); } catch (eB) { }
+            MicRec.rec = null;
+            if (MicRec.onStop) { var f = MicRec.onStop; MicRec.onStop = null; f(url); }
+          };
+          MicRec.rec.start();
+        } catch (eM) { MicRec.rec = null; }
+        if (MicRec.txtSupported) {
+          try {
+            var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            MicRec.recog = new SR();
+            MicRec.recog.lang = 'en-US';
+            MicRec.recog.continuous = true;
+            MicRec.recog.interimResults = true;
+            MicRec.recog.onresult = function (e) {
+              for (var i = e.resultIndex; i < e.results.length; i++) {
+                if (e.results[i].isFinal) MicRec.finalText += e.results[i][0].transcript + ' ';
+              }
+            };
+            MicRec.recog.onerror = function () { };
+            MicRec.recog.start();
+          } catch (eS) { MicRec.recog = null; }
+        }
+        micBtn.classList.add('rec');
+        if (micBar) { micBar.classList.remove('hidden'); if (micTimeEl) micTimeEl.textContent = '0:00'; }
+        MicRec.timer = setInterval(function () {
+          var s = Math.floor((Date.now() - MicRec.t0) / 1000);
+          if (micTimeEl) micTimeEl.textContent = '0:' + ('0' + Math.min(59, s)).slice(-2);
+        }, 1000);
+        toast('Recording — tap the mic again to send');
+      }).catch(function () { toast('Mic permission chahiye voice note ke liye'); });
+    });
+  }
+  var micStopBtn = $('micStop');
+  if (micStopBtn) micStopBtn.addEventListener('click', function () { micStop(true); });
+
+  /* ---------- session lifecycle ---------- */
   function setPracticeRing(v) {
     var fg = $('practiceRingFg');
     if (fg) fg.style.strokeDashoffset = (327 * (1 - v / 100)).toFixed(1);
     $('practiceScore').textContent = v;
+    var mini = $('waMiniFill');
+    if (mini) mini.style.width = v + '%';
+    var di = $('waDrawerInterest');
+    if (di) di.textContent = v + '%';
   }
   function startPractice() {
     var name = $('practiceName').value.trim() || 'Sarah';
+    Voice.cancel();
+    if (pvCallOn) pvExitCall();
+    pvStopAll();
     practiceState = window.RizzPractice.create(practicePersona, name, practiceMode);
     $('practiceMsgs').innerHTML = '';
     $('practiceFeedback').textContent = {
@@ -789,14 +1215,35 @@
     $('practiceToGenerator').classList.add('hidden');
     setPracticeRing(practiceState.interest);
     $('practiceStage').textContent = practiceState.stage;
+    var letter = name.charAt(0).toUpperCase();
+    if ($('waAvaLetter')) $('waAvaLetter').textContent = letter;
+    if ($('waDrawerLetter')) $('waDrawerLetter').textContent = letter;
+    if ($('waDrawerName')) $('waDrawerName').textContent = name;
+    if ($('waName')) $('waName').textContent = name;
+    if ($('pvName')) $('pvName').textContent = name;
+    if ($('waModeBadge')) $('waModeBadge').textContent = practiceState.mode;
+    pvApplyPersona();
+    waStatus('online');
     practiceBubble('her', practiceState.greeting);
+    var greet = herVoiceBubble(practiceState.greeting, practicePersona, pvIdleMood());
+    $('practiceMsgs').appendChild(greet.row);
+    $('practiceMsgs').scrollTop = $('practiceMsgs').scrollHeight;
   }
-  function sendPractice(raw) {
+
+  function sendPractice(raw, extras) {
+    extras = extras || {};
     var text = (raw || '').trim();
     if (!text || !practiceState) return;
-    practiceBubble('user', text);
+    var userB = practiceBubble('user', text, { audioUrl: extras.audioUrl });
     practiceState.history.push({ from: 'user', text: text });
     practiceState.history = practiceState.history.slice(-16);
+
+    /* the avatar reacts to what you just sent, before she even replies */
+    var kindNow = window.RizzPractice.classify(text);
+    if (kindNow === 'desperate') pvSetMood('annoyed', 3000);
+    else if (kindNow === 'boring' || window.RizzPractice.isDryUserMessage(text)) pvSetMood('sarcastic', 2800);
+    else if (kindNow === 'compliment' || kindNow === 'joke') pvSetMood('impressed', 2200);
+    else pvSetMood('thinking', 2000);
 
     /* Delayed mode: sending while her reply is pending = double-texting. */
     if (practiceState.mode === 'delayed' && practiceState.awaiting) {
@@ -811,19 +1258,32 @@
         fbNow.appendChild(document.createTextNode(' ' + dt.feedback));
         setPracticeRing(practiceState.interest);
         $('practiceStage').textContent = practiceState.stage;
+        pvSetMood('annoyed', 3000);
         return;
       }
     }
 
     practiceState.awaiting = true;
-    var typing = practiceBubble('her', '');
-    typing.querySelector('.bubble-body').innerHTML = '<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>';
-    var delay = practiceState.mode === 'delayed' ? (2200 + Math.floor(Math.random() * 1800)) : (aiState.live ? 350 : 700);
+    var apiStarted = Date.now();
+    pvLater(function () { waStatus('typing…', 'typing'); }, 350);
+    pvLater(function () { markRead(userB); }, 900);
+    var typing = practiceBubble('her', '', { kind: 'typing' });
+    typing.querySelector('.msg-text').innerHTML = '<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>';
+    var typingGone = false;
+    function clearTyping() {
+      if (typingGone) return;
+      typingGone = true;
+      if (typing.parentNode) typing.parentNode.removeChild(typing);
+      waStatus('online');
+    }
 
-    setTimeout(function () {
-      function done(res) {
+    function done(res) {
+      /* WhatsApp-realistic pacing: typing dots stay up 1.5s-3s, longer for longer replies */
+      var need = window.RizzPractice.typingDelayMs(res.reply, practiceState.mode) + Math.floor(Math.random() * 300);
+      var wait = Math.max(0, need - (Date.now() - apiStarted));
+      pvLater(function () {
+        clearTyping();
         practiceState.awaiting = false;
-        typing.querySelector('.bubble-body').textContent = res.reply;
         practiceState.history.push({ from: 'her', text: res.reply });
         practiceState.history = practiceState.history.slice(-16);
         var interest = (typeof res.interest === 'number')
@@ -840,44 +1300,54 @@
         d.textContent = (res.delta >= 0 ? '+' : '') + res.delta;
         fb.appendChild(d);
         fb.appendChild(document.createTextNode(' ' + (res.feedback || 'Watch her energy and keep the specifics coming.')));
+        var herB = practiceBubble('her', res.reply);
+        var mood = window.RizzPractice.moodForDelta(res.delta, res.kind, practiceState.persona);
+        pvSetMood(mood, 3600);
+        var vn = herVoiceBubble(res.reply, practiceState.persona, mood);
+        var log = $('practiceMsgs');
+        log.appendChild(vn.row);
+        log.scrollTop = log.scrollHeight;
+        if (res.delta >= 8 && Math.random() < 0.6) addReaction(userB, pickArr(['❤️', '🔥']));
+        else if (res.delta >= 4 && Math.random() < 0.4) addReaction(userB, pickArr(['😊', '😂']));
+        if (listenOn() && Voice.supported) pvLater(function () { vn.auto(); }, 350);
         var btn = $('practiceToGenerator');
         btn.classList.remove('hidden');
         btn.dataset.text = res.reply;
-        var log = $('practiceMsgs');
-        log.scrollTop = log.scrollHeight;
-      }
+      }, wait);
+    }
 
-      /* Live sparring: the model plays her, fully aware of persona, mode,
-         interest score and the running conversation. Local engine is only
-         a fallback when the API is down — never a parrot. */
-      if (aiState.live) {
-        apiPost('/api/practice', {
-          persona: practiceState.persona,
-          mode: practiceState.mode,
-          name: practiceState.name,
-          interest: practiceState.interest,
-          messages: practiceState.history.slice(-14)
-        }, 45000)
-          .then(function (data) {
-            if (!data || !data.reply || !String(data.reply).trim()) throw new Error('empty reply');
-            done({
-              reply: String(data.reply),
-              delta: (typeof data.delta === 'number') ? data.delta : 0,
-              feedback: String(data.feedback || ''),
-              interest: (typeof data.interest === 'number') ? data.interest : null,
-              stage: data.stage
-            });
-          })
-          .catch(function () {
-            done(window.RizzPractice.reply(practiceState, text));
+    /* Live sparring: the model plays her, fully aware of persona, mode,
+       interest score and the running conversation. Local engine is only
+       a fallback when the API is down — never a parrot. */
+    if (aiState.live) {
+      apiPost('/api/practice', {
+        persona: practiceState.persona,
+        mode: practiceState.mode,
+        name: practiceState.name,
+        interest: practiceState.interest,
+        messages: practiceState.history.slice(-14)
+      }, 45000)
+        .then(function (data) {
+          if (!data || !data.reply || !String(data.reply).trim()) throw new Error('empty reply');
+          done({
+            reply: String(data.reply),
+            delta: (typeof data.delta === 'number') ? data.delta : 0,
+            feedback: String(data.feedback || ''),
+            interest: (typeof data.interest === 'number') ? data.interest : null,
+            stage: data.stage,
+            kind: data.kind
           });
-      } else {
-        setTimeout(function () {
+        })
+        .catch(function () {
           done(window.RizzPractice.reply(practiceState, text));
-        }, 250);
-      }
-    }, delay);
+        });
+    } else {
+      setTimeout(function () {
+        done(window.RizzPractice.reply(practiceState, text));
+      }, 250);
+    }
   }
+
   $('practiceStart').addEventListener('click', startPractice);
   $('practiceSend').addEventListener('click', function () { var v = $('practiceInput').value; $('practiceInput').value = ''; sendPractice(v); });
   $('practiceInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('practiceSend').click(); });
