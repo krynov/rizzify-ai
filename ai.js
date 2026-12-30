@@ -33,6 +33,19 @@ async function fetchJSON(url, options) {
   return data;
 }
 
+/* Thinking models (Gemini 2.5/3.5 flash family) can spend the whole token
+   budget before writing any text, or reject thinkingConfig entirely. So we
+   try a chain of configs and keep the first attempt that returns text. */
+function candidateText(data) {
+  try {
+    const cand = data && data.candidates && data.candidates[0];
+    const parts = cand && cand.content && cand.content.parts;
+    return Array.isArray(parts) ? parts.map(function (p) { return p.text || ''; }).join('') : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 async function callGemini(cfg, prompt, image) {
   const parts = [{ text: prompt.system + '\n\n' + prompt.user }];
   if (image) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
@@ -40,23 +53,49 @@ async function callGemini(cfg, prompt, image) {
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(cfg.geminiModel) + ':generateContent?key=' + encodeURIComponent(cfg.geminiKey);
 
-  const data = await fetchJSON(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: parts }],
-      generationConfig: {
-        temperature: 0.85,
-        maxOutputTokens: image ? 4096 : 1400,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
+  const attempts = [
+    /* 1) thinking off + generous headroom — fastest, most reliable */
+    { temperature: 0.95, maxOutputTokens: 8192, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
+    /* 2) same but let the model think if it must */
+    { temperature: 0.95, maxOutputTokens: 8192, responseMimeType: 'application/json' },
+    /* 3) conservative fallback for older model versions */
+    { temperature: 0.85, maxOutputTokens: 4096, responseMimeType: 'application/json' }
+  ];
 
-  const cand = data && data.candidates && data.candidates[0];
-  const cr = cand && cand.content && cand.content.parts;
-  const text = Array.isArray(cr) ? cr.map(function (p) { return p.text || ''; }).join('') : '';
-  return parseJSONText(text);
+  let lastError = null;
+  let lastFinish = '';
+
+  for (let i = 0; i < attempts.length; i++) {
+    let data;
+    try {
+      data = await fetchJSON(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: parts }],
+          generationConfig: attempts[i]
+        })
+      });
+    } catch (err) {
+      lastError = err;
+      const msg = String(err && err.message || '');
+      /* Rate limit / quota: retrying now will not help. */
+      if (msg.indexOf('429') !== -1 || /quota|rate limit/i.test(msg)) throw err;
+      continue;
+    }
+
+    const cand = data && data.candidates && data.candidates[0];
+    lastFinish = String(cand && cand.finishReason || '');
+    const text = candidateText(data);
+
+    if (!text.trim()) {
+      lastError = new Error('Empty AI response (finish: ' + (lastFinish || 'unknown') + ')');
+      continue;
+    }
+    return parseJSONText(text);
+  }
+
+  throw lastError || new Error('AI provider returned no usable response');
 }
 
 async function callOpenAI(cfg, prompt, image) {
