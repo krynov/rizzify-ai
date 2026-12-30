@@ -17,7 +17,8 @@ const SPICE_LABELS: Record<number, string> = {
   5: 'Extra Spicy',
 };
 
-type Result = { lines: string[]; vibeRead: string; tip: string; herLastMessage: string };
+type Reply = { text: string; vibe: string };
+type Result = { replies: Reply[]; vibeRead: string; tip: string; herLastMessage: string };
 
 async function compressImage(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -158,17 +159,26 @@ export default function Home() {
         return;
       }
 
-      const newLines: string[] = data.lines || [];
+      const newReplies: Reply[] = Array.isArray(data.replies)
+        ? data.replies
+            .map((r: unknown) =>
+              typeof r === 'string'
+                ? { text: r, vibe: '' }
+                : { text: String((r as any)?.text || ''), vibe: String((r as any)?.vibe || '') },
+            )
+            .filter((r: Reply) => r.text)
+        : [];
+
       if (opts?.single && opts.replaceIndex !== undefined) {
         setResult((prev) => {
           if (!prev) return prev;
-          const lines = [...prev.lines];
-          if (newLines[0]) lines[opts.replaceIndex!] = newLines[0];
-          return { ...prev, lines };
+          const replies = [...prev.replies];
+          if (newReplies[0]?.text) replies[opts.replaceIndex!] = newReplies[0];
+          return { ...prev, replies };
         });
       } else {
         setResult({
-          lines: newLines,
+          replies: newReplies,
           vibeRead: String(data.vibeRead || ''),
           tip: String(data.tip || ''),
           herLastMessage: String(data.herLastMessage || ''),
@@ -368,7 +378,7 @@ export default function Home() {
 
         {/* Output */}
         <div className="mt-6 space-y-3">
-          {loading && !result?.lines.length &&
+          {loading && !result?.replies.length &&
             [0, 1, 2].map((i) => (
               <div key={i} className="glass-card rounded-2xl p-5">
                 <div className="skeleton-line h-3 w-24 rounded" />
@@ -394,20 +404,21 @@ export default function Home() {
             </div>
           )}
 
-          {result?.lines.map((line, i) => (
+          {result?.replies.map((r, i) => (
             <GenerateCard
-              key={line + i}
-              text={line}
+              key={r.text + i}
+              text={r.text}
+              vibe={r.vibe}
               index={i}
               onRegenerate={outOfCredits && !pro ? undefined : (idx) => generate({
                 single: true,
-                exclude: result.lines,
+                exclude: result.replies.map((x) => x.text),
                 replaceIndex: idx,
               })}
             />
           ))}
 
-          {!loading && !result?.lines.length && (
+          {!loading && !result?.replies.length && (
             <p className="py-4 text-center text-xs text-zinc-600">
               Your 3 tailored replies will appear here — strongest first. Tap Copy, or Regenerate any card you don&apos;t like.
             </p>

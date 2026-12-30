@@ -5,10 +5,12 @@ import { Copy, Check, RefreshCw } from 'lucide-react';
 
 export default function GenerateCard({
   text,
+  vibe,
   index,
   onRegenerate,
 }: {
   text: string;
+  vibe?: string;
   index: number;
   onRegenerate?: (index: number) => void;
 }) {
@@ -36,14 +38,19 @@ export default function GenerateCard({
     try { await onRegenerate(index); } finally { setBusy(false); }
   }
 
+  const tag = (vibe || '').trim() || `Option ${index + 1}`;
+
   return (
     <div
       className="animate-rise glass-card group rounded-2xl p-4 sm:p-5 transition-colors hover:border-white/20"
       style={{ animationDelay: `${index * 90}ms` }}
     >
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[11px] font-bold tracking-widest text-fuchsia-300/80">
-          {index === 0 ? '★ BEST PICK' : `OPTION ${index + 1}`}
+        <span className="flex items-center gap-2">
+          {index === 0 && <span className="text-[11px]" title="Strongest pick">★</span>}
+          <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+            {tag}
+          </span>
         </span>
         <div className="flex items-center gap-2">
           <button

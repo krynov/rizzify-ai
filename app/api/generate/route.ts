@@ -5,11 +5,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const TONES: Record<string, string> = {
-  'Playful & Witty': 'Playful & Witty — clever, teasing, light-hearted, makes her smile without trying too hard.',
+  'Playful & Witty': 'Playful & Witty — clever, teasing, light-hearted; makes her smile without trying too hard.',
   'Flirty & Bold': 'Flirty & Bold — charming, confident, a little forward (PG-13), never desperate or explicit.',
   'Casual & Chill': 'Casual & Chill — effortless, low-pressure, natural like a smooth friend who happens to like her.',
   'Savage / Teasing': 'Savage / Teasing — sharp banter and playful roasts with warmth behind them. Never cruel, never insulting.',
-  'Desi / Roman Urdu': 'Desi / Roman Urdu — write the actual messages in natural Pakistani Gen Z Roman Urdu (Latin script),Desi flavor, confident and respectful. No Urdu script.'
+  'Desi / Roman Urdu': 'Desi / Roman Urdu'
 };
 
 const SPICE = [
@@ -19,15 +19,6 @@ const SPICE = [
   'Spice 4/5 — Bold: cheeky teasing, clear romantic intent.',
   'Spice 5/5 — Extra Spicy: maximum confident flirt energy, still PG-13 and respectful.'
 ];
-
-const SAFETY = [
-  'Strict rules:',
-  '- Every line must sound like a real person typed it on a phone. No emoji spam, no cringe pickup-line clichés, no "Hey beautiful" openers, no poster quotes.',
-  '- Make every line specific to HER actual words, photo context, bio or situation. Generic advice or generic lines are a failure.',
-  '- Keep it respectful and consensual. A no always means no. No manipulation, guilt-tripping, love-bombing, lying or explicit sexual content.',
-  '- Never mention being an AI or that the message was generated.',
-  '- vibe_read and tip are ALWAYS in short English; the lines follow the selected tone/language.'
-].join('\n');
 
 function sniffMime(b64: string): string {
   const head = String(b64 || '').slice(0, 16);
@@ -47,16 +38,27 @@ function extractJSON(text: string): any {
   return JSON.parse(s.slice(start, end + 1));
 }
 
-function cleanLines(arr: unknown, max: number): string[] {
+type Reply = { text: string; vibe: string };
+
+function normalizeReplies(arr: unknown, max: number): Reply[] {
   if (!Array.isArray(arr)) return [];
   const seen = new Set<string>();
-  const out: string[] = [];
+  const out: Reply[] = [];
   for (const item of arr) {
-    if (typeof item !== 'string') continue;
-    const line = item.replace(/\s+/g, ' ').trim().slice(0, 420);
-    if (!line || seen.has(line.toLowerCase())) continue;
-    seen.add(line.toLowerCase());
-    out.push(line);
+    let text = '';
+    let vibe = '';
+    if (typeof item === 'string') {
+      text = item;
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>;
+      text = typeof obj.text === 'string' ? obj.text : '';
+      vibe = typeof obj.vibe === 'string' ? obj.vibe : '';
+    }
+    text = text.replace(/\s+/g, ' ').trim().slice(0, 420);
+    vibe = vibe.replace(/\s+/g, ' ').trim().replace(/^["“”']+|["“”']+$/g, '').slice(0, 28);
+    if (!text || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    out.push({ text, vibe });
     if (out.length >= max) break;
   }
   return out;
@@ -75,8 +77,9 @@ export async function POST(req: NextRequest) {
     const tone = TONES[body.tone] ? body.tone : 'Playful & Witty';
     const spice = Math.max(1, Math.min(5, parseInt(String(body.spice || 3), 10) || 3));
     const single = !!body.single;
+    const count = single ? 1 : 3;
     const exclude = Array.isArray(body.exclude)
-      ? body.exclude.filter((x: unknown) => typeof x === 'string').slice(0, 8).map((x: string) => x.trim().slice(0, 420))
+      ? body.exclude.filter((x: unknown) => typeof x === 'string').slice(0, 9).map((x: string) => x.trim().slice(0, 420)).filter(Boolean)
       : [];
 
     let imageData = '';
@@ -108,26 +111,51 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Paste her bio or describe the situation first.' }, { status: 400 });
     }
 
-    const count = single ? 1 : 3;
     const task = mode === 'screenshot'
-      ? 'Read the chat screenshot carefully. Identify the most recent message from the OTHER person (left side / her). Write ' + count + ' ready-to-send replies that the user can send next, responding directly and naturally to what she just said. Reference her exact words, vibe or emojis so the replies feel personal, not generic.'
-      : 'Using her dating profile bio / situation below, write ' + count + ' fresh, personal opening messages (pickup lines / openers) that are easy for her to reply to. Anchor each one to a specific detail from her bio or situation — never use generic one-liners.';
+      ? 'TASK: The attached image is the chat screenshot. Generate exactly ' + count + ' ready-to-send next messages that the USER can copy-paste to their match right now. They must respond directly to what the match just said and fit the flow of the whole conversation.'
+      : 'TASK: The text provided is a dating profile bio or a situation description. Generate exactly ' + count + ' fresh opening messages the USER can send as a first text. Anchor each one to a specific detail from the bio/situation so it is easy and tempting for her to reply.';
 
     const system = [
-      'You are the message brain of a premium AI texting wingman used by Gen Z daters in Pakistan, India and worldwide.',
-      'Tone: ' + TONES[tone],
-      SPICE[spice - 1],
-      SAFETY,
+      'You are an elite, socially calibrated dating coach and texting expert. Your job is to generate realistic, high-converting, and natural text replies.',
+      '',
+      'INPUT ANALYSIS:',
+      '- If an image is provided: It is a screenshot of a messaging app (WhatsApp, Instagram, Tinder, Bumble, Hinge). Messages aligned to the RIGHT are sent by the USER. Messages aligned to the LEFT are sent by their MATCH/CRUSH. Read the entire conversation context, energy level, emoji usage, and message length.',
+      '- If text is provided: It is a profile bio or context for an opening line.',
+      '',
+      'STRICT STYLE RULES (CRITICAL):',
+      '1. NO AI SLOP: Never use cheesy, outdated pickup lines (e.g., "Are you a magician?", "Did it hurt when you fell from heaven?"). Never sound like a formal customer support bot. No emoji spam, no poster quotes, never mention being an AI.',
+      '2. MATCH THE VIBE: Mirror the texting style in the screenshot. If they use lowercase, no punctuation, and short texts, reply in lowercase and keep it brief (1 to 2 sentences max). If they write long and expressive, you may write longer.',
+      '3. PUSH-PULL & CURIOSITY: Create playful tension, light teasing, or open-ended hooks that make the other person want to reply. Avoid boring interview questions like "How was your day?".',
+      '4. LANGUAGE: If the selected tone is "Desi / Roman Urdu", write in natural Pakistani/Indian Roman Urdu mixed with casual English (Hinglish) as young people actually text — avoid heavy poetic Urdu unless asked.',
+      '5. RESPECT: Keep it consensual and PG-13. No harassment, no manipulation, no explicit content. A cold vibe means softer, not pushier.',
+      '',
+      'USER SETTINGS:',
+      '- Selected Tone: ' + TONES[tone],
+      '- Spice/Boldness Level (1-5): ' + spice + ' (' + SPICE[spice - 1] + ')',
+      '',
       task,
       single && exclude.length
-        ? 'The user is regenerating ONE card. These lines were already shown, so produce ONE genuinely different angle that does not repeat their wording or idea: ' + JSON.stringify(exclude)
-        : 'Make the ' + count + ' lines clearly distinct from each other (different angles, not the same joke rewritten). Put the strongest one first.',
-      'Return ONLY valid JSON: {"vibe_read":"one short English sentence about her energy or the opportunity","tip":"one short practical English next-move tip","her_last_message":"(screenshot mode only: exact last message from her, or empty if unreadable)","lines":[' + (count === 1 ? '"..."' : '"...", "...", "..."') + ']}'
-    ].join('\n');
+        ? 'The user is regenerating ONE card. These exact lines were already shown, so produce ONE genuinely different angle — different idea, different wording — that does not repeat them: ' + JSON.stringify(exclude)
+        : 'Make the ' + count + ' replies clearly distinct from each other (different angles, not the same joke rewritten). The strongest one goes first.',
+      extraContext ? 'EXTRA CONTEXT from the user: ' + JSON.stringify(extraContext) : '',
+      '',
+      'OUTPUT FORMAT:',
+      'Return ONLY a valid JSON object in this exact format, with no markdown formatting or extra text:',
+      '{',
+      '  "replies": [',
+      '    { "text": "First reply option here", "vibe": "Short 2-word tag (e.g., Playful Tease)" },',
+      '    { "text": "Second reply option here", "vibe": "Short 2-word tag (e.g., Smooth & Direct)" },',
+      '    { "text": "Third reply option here", "vibe": "Short 2-word tag (e.g., Witty Callback)" }',
+      '  ],',
+      '  "vibe_read": "one short English sentence describing the match\'s current energy/vibe and what she is likely feeling",',
+      '  "tip": "one short practical English next-move tip (when to send, what to avoid)",',
+      '  "her_last_message": "exact last message from the LEFT-side match in the screenshot, or empty string in opener mode"',
+      '}'
+    ].filter(Boolean).join('\n');
 
     const userText = mode === 'screenshot'
-      ? JSON.stringify({ extra_context: extraContext, tone, spice }) + '\nNow read the attached chat screenshot.'
-      : JSON.stringify({ her_bio_or_situation: bio, extra_context: extraContext, tone, spice });
+      ? JSON.stringify({ tone, spice, extra_context: extraContext || undefined }) + '\nNow read the attached chat screenshot and write the replies.'
+      : JSON.stringify({ her_bio_or_situation: bio, tone, spice, extra_context: extraContext || undefined });
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -142,23 +170,23 @@ export async function POST(req: NextRequest) {
     const model = genAI.getGenerativeModel({
       model: modelName,
       generationConfig: {
-        temperature: 0.9,
-        maxOutputTokens: 1400,
+        temperature: 1.0,
+        maxOutputTokens: 1600,
         responseMimeType: 'application/json'
       }
     });
 
-    const parts: any[] = [{ text: system + '\n\nUSER CONTEXT:\n' + userText }];
+    const parts: any[] = [{ text: system + '\n\nUSER CONTENT:\n' + userText }];
     if (imageData) parts.push({ inlineData: { mimeType, data: imageData } });
 
     const result = await model.generateContent(parts);
     const parsed = extractJSON(result.response.text());
-    const lines = cleanLines(parsed.lines, count);
-    if (!lines.length) throw new Error('Model returned no lines');
+    const replies = normalizeReplies(parsed.replies, count);
+    if (!replies.length) throw new Error('Model returned no replies');
 
     return NextResponse.json({
       ok: true,
-      lines,
+      replies,
       vibeRead: String(parsed.vibe_read || '').trim().slice(0, 260),
       tip: String(parsed.tip || '').trim().slice(0, 260),
       herLastMessage: String(parsed.her_last_message || '').trim().slice(0, 400),
