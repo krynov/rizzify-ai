@@ -30,7 +30,7 @@ rizz-ai/
 so new templates are added in exactly one place. This is product architecture,
 not a one-file template.
 
-## ✅ Plug AI Features — Cloned
+## ✅ Plug AI Features 
 
 - Screenshot upload → chat reading → generated replies (Vision AI in LIVE mode, OCR fallback in DEMO)
 - Multiple replies with 1-tap copy
