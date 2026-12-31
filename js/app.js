@@ -844,23 +844,34 @@
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
     }
+    function loadClip(name) {
+      video.src = 'assets/stage/' + name + '.mp4';
+      video.load();
+      var pr = video.play();
+      if (pr && pr.catch) pr.catch(function () { /* autoplay guard — poster keeps drifting */ });
+    }
+    /* Media chain: <state>.mp4 -> idle_stare.mp4 (one clip drives every
+       reaction via state tints) -> cinematic poster. Loop keeps it live. */
     function setState(s) {
       if (!active || state === s) return;
       state = s;
       shell.setAttribute('data-state', s);
       if (stateEl) stateEl.textContent = LABEL[s] || 'live';
-      /* video slot: try the clip once; fall back to the poster drift */
-      if (missing[s]) { shell.classList.remove('video-live'); }
-      else {
-        try {
-          video.src = 'assets/stage/' + s + '.mp4';
-          video.load();
-          var pr = video.play();
-          if (pr && pr.catch) pr.catch(function () { /* autoplay guard — poster keeps drifting */ });
-        } catch (eV) { /* poster stays */ }
-      }
+      if (missing[s] && missing.idle_stare) { shell.classList.remove('video-live'); }
+      else if (missing[s]) { try { loadClip('idle_stare'); } catch (eV1) { shell.classList.remove('video-live'); } }
+      else { try { loadClip(s); } catch (eV) { shell.classList.remove('video-live'); } }
     }
-    video.addEventListener('error', function () { missing[state] = true; shell.classList.remove('video-live'); });
+    video.addEventListener('error', function () {
+      if (state && state !== 'idle_stare' && !missing[state]) {
+        /* this reaction has no clip of its own — reuse the stare clip */
+        missing[state] = true;
+        try { loadClip('idle_stare'); } catch (eF) { shell.classList.remove('video-live'); }
+      } else {
+        missing.idle_stare = true;
+        missing[state] = true;
+        shell.classList.remove('video-live');
+      }
+    });
     video.addEventListener('loadeddata', function () { shell.classList.add('video-live'); });
 
     function resetIdle(ms) {
