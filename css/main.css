@@ -469,96 +469,6 @@ select:focus-visible {
 /* ============================================================
    PRACTICE MODE — live avatar + voice notes + WhatsApp chat sim
    ============================================================ */
-.pv-shell{border:1px solid var(--border-strong);border-radius:18px;overflow:hidden;background:#0B0B12;margin-bottom:16px}
-.pv-screen{position:relative;aspect-ratio:4/3;background:radial-gradient(120% 120% at 50% 30%,#1B1B24 0%,#0B0B11 70%)}
-#pvAvatar{position:absolute;inset:0;width:100%;height:100%;display:block}
-.pv-fx{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px)}
-.pv-fx::after{content:'';position:absolute;inset:0;background:radial-gradient(90% 90% at 50% 45%,transparent 55%,rgba(0,0,0,.5) 100%)}
-.pv-badge{position:absolute;font-size:9.5px;font-weight:800;letter-spacing:.09em;background:rgba(8,8,14,.72);border:1px solid rgba(255,255,255,.14);padding:4px 9px;border-radius:999px;backdrop-filter:blur(3px)}
-.pv-live{top:10px;left:10px;display:flex;gap:6px;align-items:center;color:#FF6B4A}
-.pv-rec{width:7px;height:7px;border-radius:50%;background:#FF3B30;animation:pv-pulse 1.2s infinite}
-.pv-net{top:10px;right:10px;color:rgba(255,255,255,.75);font-variant-numeric:tabular-nums;font-weight:700}
-.pv-active{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;align-items:center;font-size:10px;font-weight:700;color:#B8FFD6;background:rgba(8,20,12,.6);border:1px solid rgba(90,220,140,.25);padding:4px 9px;border-radius:999px}
-.pv-green{width:7px;height:7px;border-radius:50%;background:#3DDC84;box-shadow:0 0 8px rgba(61,220,132,.8)}
-.pv-mood{position:absolute;right:10px;bottom:10px;font-size:10.5px;font-style:italic;color:rgba(255,255,255,.62)}
-@keyframes pv-pulse{0%,100%{opacity:1}50%{opacity:.3}}
-.pv-controls{display:flex;gap:12px;padding:10px;justify-content:center;border-top:1px solid var(--border)}
-.pv-ctl{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--panel-2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-.pv-ctl:hover{border-color:var(--border-strong)}
-.pv-ctl.danger{background:#FF5C39;border-color:transparent}
-.pv-ctl.off{background:#3A3A44}
-.pv-caption{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 12px 10px}
-.pv-caption b{font-size:14px}
-.pv-caption span{font-size:11px;color:var(--muted);text-align:right}
-.pv-callbar{display:none;gap:10px;padding:10px;border-top:1px solid var(--border)}
-.pv-callbar input{flex:1}
-.pv-shell.in-call{position:fixed;inset:0;z-index:130;border-radius:0;display:flex;flex-direction:column;margin:0;border:none}
-.pv-shell.in-call .pv-screen{flex:1;aspect-ratio:auto}
-.pv-shell.in-call .pv-callbar{display:flex}
-.pv-shell.in-call .pv-controls{padding:14px}
-body.pv-lock{overflow:hidden}
-
-/* avatar figure — breathing, sway, blink, moods */
-.pv-figure{animation:pv-breath 4.4s ease-in-out infinite alternate;transform-origin:160px 236px}
-@keyframes pv-breath{from{transform:translateY(0) scale(1)}to{transform:translateY(2.5px) scale(1.012)}}
-#pvHeadTilt{transition:transform .45s ease;transform-origin:160px 150px}
-#pvHead{animation:pv-sway 7.5s ease-in-out infinite alternate;transform-origin:160px 152px}
-@keyframes pv-sway{from{transform:rotate(-1.3deg)}to{transform:rotate(1.5deg)}}
-.pv-hairback,.pv-bangs path,.pv-tie,.pv-tail{fill:var(--pv-hair,#5A3A28)}
-.pv-face{fill:url(#pvSkin)}
-.pv-ear{fill:#D8A47E}
-.pv-neck{fill:#D8A47E}
-.pv-top{fill:url(#pvTopG)}
-#pvTopG .pv-top-hi{stop-color:var(--pv-top,#8A4030)}
-.pv-white{fill:#FAF7F4}
-.pv-iris{fill:#4A2F21}
-.pv-spark{fill:#fff}
-.pv-lid{fill:#EDB48E;transform:scaleY(0);transform-box:fill-box;transform-origin:center;transition:transform .07s}
-.pv-shell.blink .pv-lid{transform:scaleY(1)}
-.pv-lash{stroke:#2A1B12;stroke-width:1.6;stroke-linecap:round;fill:none}
-.pv-brow{stroke:#2A1B12;stroke-width:3;stroke-linecap:round;fill:none;transition:transform .3s;transform-box:fill-box;transform-origin:center}
-.pv-nose{stroke:#C98D66;stroke-width:1.8;stroke-linecap:round;fill:none}
-.pv-mouth{stroke:#8C4A35;stroke-width:2.6;stroke-linecap:round;fill:none;display:none}
-.pv-mouth-big{fill:#A34A38;stroke:none}
-.pv-mouth-ooh{fill:#7E3A2B;stroke:none}
-.pv-mouth-smile,.pv-mouth-big,.pv-mouth-flat,.pv-mouth-smirk,.pv-mouth-ooh{display:none}
-[data-mood="happy"] .pv-mouth-smile{display:block}
-[data-mood="impressed"] .pv-mouth-big{display:block}
-[data-mood="annoyed"] .pv-mouth-flat{display:block}
-[data-mood="sarcastic"] .pv-mouth-smirk{display:block}
-[data-mood="thinking"] .pv-mouth-ooh{display:block}
-[data-mood="shy"] .pv-mouth-smile{display:block}
-.pv-blush{fill:#FF6B4A;opacity:var(--pv-blush,.4);transition:opacity .35s}
-.pv-phone{fill:#0B0B12;stroke:var(--border-strong,#33333D);display:none}
-.pv-clip{fill:#FF5C39;opacity:0;transition:opacity .3s}
-#pvGlasses rect,#pvGlasses path{stroke:#15151C;stroke-width:2.4;fill:rgba(255,255,255,.06);stroke-linecap:round}
-#pvGlasses{display:none}
-[data-persona="shy"] #pvGlasses{display:block}
-[data-persona="busy"] .pv-phone{display:block}
-[data-persona="sweet"] .pv-clip{opacity:.9}
-.pv-bangs,.pv-bangs path{display:block}
-.pv-bangs-a,.pv-bangs-b,.pv-bangs-c,.pv-bangs-d{display:none}
-[data-persona="sweet"] .pv-bangs-a{display:block}
-[data-persona="savage"] .pv-bangs-b{display:block}
-[data-persona="busy"] .pv-bangs-c{display:block}
-[data-persona="shy"] .pv-bangs-d{display:block}
-[data-persona="sweet"]{--pv-hair:#5A3A28;--pv-top:#8A4030;--pv-blush:.5}
-[data-persona="savage"]{--pv-hair:#1B1B24;--pv-top:#2E2E38;--pv-blush:.22}
-[data-persona="busy"]{--pv-hair:#3E2A1E;--pv-top:#5A4A3C;--pv-blush:.25}
-[data-persona="shy"]{--pv-hair:#5E4150;--pv-top:#565064;--pv-blush:.55}
-#pvPupils{transition:transform .35s;transform-box:fill-box;transform-origin:center}
-[data-mood="shy"] #pvPupils{transform:translate(-7px,1.5px)}
-[data-mood="thinking"] #pvPupils{transform:translate(6px,-2px)}
-[data-mood="impressed"] #pvPupils{transform:translateY(-1.5px)}
-[data-mood="annoyed"] .pv-brow-l{transform:translateY(3px) rotate(10deg)}
-[data-mood="annoyed"] .pv-brow-r{transform:translateY(3px) rotate(-10deg)}
-[data-mood="sarcastic"] .pv-brow-l{transform:translateY(-3px)}
-[data-mood="impressed"] .pv-brow-l,[data-mood="impressed"] .pv-brow-r{transform:translateY(-4px)}
-[data-mood="happy"] .pv-blush{opacity:.6}
-[data-mood="annoyed"] .pv-blush{opacity:.12}
-[data-mood="shy"] #pvHeadTilt{transform:rotate(4deg) translateX(-3px)}
-[data-mood="annoyed"] #pvHeadTilt{transform:rotate(-2deg)}
-[data-mood="thinking"] #pvHeadTilt{transform:rotate(1.5deg) translateY(-1px)}
 
 /* WhatsApp-style chat header */
 .coach-panel{position:relative}
@@ -630,3 +540,46 @@ body.pv-lock{overflow:hidden}
 .mic-rec b{font-variant-numeric:tabular-nums}
 .mic-rec .wa-ctl{margin-left:auto;width:28px;height:28px}
 @media(max-width:640px){.vn-row{max-width:92%}.wa-drawer{right:8px}}
+@keyframes pv-pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ============================================================
+   PRACTICE MODE — vertical Live Stare / Reaction Stage
+   States: idle_stare | listening | speaking | smile | smirk | annoyed
+   Media slots: assets/stage/<state>.mp4, poster.jpg fallback.
+   ============================================================ */
+.stage-shell{border:1px solid var(--border-strong);border-radius:18px;overflow:hidden;background:#050508;margin-bottom:16px}
+.stage-screen{position:relative;aspect-ratio:9/16;max-height:560px;width:100%;margin:0 auto;background:#050508;overflow:hidden}
+#stagePoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block;animation:stage-drift 16s ease-in-out infinite alternate;transition:opacity .5s ease,filter .5s ease}
+#stagePoster.frozen{animation-play-state:paused}
+@keyframes stage-drift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.045) translate(1.2%,-1.4%)}}
+#stageVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;opacity:0;transition:opacity .5s ease}
+.stage-shell.video-live #stageVideo{opacity:1}
+.stage-shell.video-live #stagePoster{opacity:0;animation-play-state:paused}
+.stage-shell[data-state="listening"] #stagePoster,.stage-shell[data-state="listening"] #stageVideo{filter:brightness(1.05) saturate(1.03)}
+.stage-shell[data-state="smile"] #stagePoster,.stage-shell[data-state="smile"] #stageVideo{filter:brightness(1.07) saturate(1.06)}
+.stage-shell[data-state="annoyed"] #stagePoster,.stage-shell[data-state="annoyed"] #stageVideo{filter:brightness(.9) saturate(.85)}
+.stage-shell[data-state="smirk"] #stagePoster,.stage-shell[data-state="smirk"] #stageVideo{filter:brightness(.98) contrast(1.04)}
+.stage-shell[data-state="speaking"] #stagePoster,.stage-shell[data-state="speaking"] #stageVideo{filter:brightness(1.03)}
+.stage-grain{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px)}
+.stage-grain::after{content:'';position:absolute;inset:0;background:radial-gradient(100% 80% at 50% 40%,transparent 55%,rgba(0,0,0,.55) 100%)}
+.stage-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.stage-live{display:flex;gap:6px;align-items:center;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#FF6B4A;background:rgba(8,8,14,.72);border:1px solid rgba(255,92,57,.3);padding:4px 10px;border-radius:999px;backdrop-filter:blur(3px)}
+.stage-live i{width:7px;height:7px;border-radius:50%;background:#FF3B30;animation:pv-pulse 1.3s infinite}
+.stage-net{font-size:9.5px;font-weight:700;color:rgba(255,255,255,.7);background:rgba(8,8,14,.72);border:1px solid rgba(255,255,255,.14);padding:4px 10px;border-radius:999px;backdrop-filter:blur(3px);font-variant-numeric:tabular-nums}
+.stage-caption{position:absolute;left:8%;right:8%;bottom:12px;text-align:center;font-size:12.5px;line-height:1.5;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.9);background:rgba(5,5,10,.55);border-radius:10px;padding:8px 12px;opacity:0;transform:translateY(6px);transition:.35s;pointer-events:none;max-height:34%;overflow:hidden}
+.stage-shell.caps-on .stage-caption{opacity:1;transform:none}
+.stage-shell.caps-on .stage-caption:empty{opacity:0}
+.stage-controls{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--border);background:rgba(10,10,16,.9)}
+.st-ctl{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:var(--panel-2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0}
+.st-ctl:hover{border-color:var(--border-strong)}
+.st-ctl.on{border-color:rgba(255,92,57,.6);background:rgba(255,92,57,.14)}
+.st-cc{font-size:9.5px;font-weight:900;letter-spacing:.05em}
+.st-speed{width:auto;border-radius:999px;font-size:10px;font-weight:800;padding:0 10px;color:#FF8C69}
+.st-state{flex:1;text-align:right;font-size:11px;color:var(--muted);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-exit{margin-left:4px}
+/* immersive full view — video-call framing */
+.stage-shell.immersive{position:fixed;inset:0;z-index:130;border-radius:0;border:none;display:flex;flex-direction:column;background:#050508;margin:0}
+.stage-shell.immersive .stage-screen{flex:1;aspect-ratio:auto;max-height:none}
+.stage-shell.immersive .stage-controls{padding:14px}
+body.stage-lock{overflow:hidden}
+@media(max-width:640px){.stage-screen{max-height:440px}}

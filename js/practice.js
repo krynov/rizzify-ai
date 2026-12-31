@@ -349,9 +349,24 @@ window.RizzPractice = (function () {
     return Math.max(1500, Math.min(3000, ms));
   }
 
+  /* ---------- LIVE STAGE settle mapping ----------
+     After she finishes speaking, the reaction stage settles here based
+     on the message outcome and her current interest. Pure function so
+     the state machine in app.js stays dumb and testable. */
+  function stageStateFor(delta, kind, interest) {
+    var d = typeof delta === 'number' ? delta : 0;
+    var score = typeof interest === 'number' ? interest : 50;
+    if (kind === 'test') return 'smirk';
+    if (d < 0 || score < 30) return 'annoyed';
+    if (kind === 'joke') return 'smirk';
+    if (d >= 4 || score >= 70) return 'smile';
+    return 'smile';
+  }
+
   return {
     create: create, reply: reply, stageOf: stageOf, doubleText: doubleText, modeOf: modeOf,
     MODES: MODES, VISUALS: VISUALS, visuals: VISUALS, moodForDelta: moodForDelta,
-    typingDelayMs: typingDelayMs, classify: classify, isDryUserMessage: isDryUserMessage
+    typingDelayMs: typingDelayMs, classify: classify, isDryUserMessage: isDryUserMessage,
+    stageStateFor: stageStateFor
   };
 })();
