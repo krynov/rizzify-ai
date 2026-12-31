@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/main.css?v=20261230-pv1">
+<link rel="stylesheet" href="css/main.css?v=20261230-st1">
 </head>
 <body>
 <div class="app-shell">
@@ -408,79 +408,31 @@
       </div>
       <div class="layout-practice">
         <div class="panel">
-          <div class="pv-shell" id="pvShell" data-persona="sweet" data-mood="happy">
-            <div class="pv-screen" id="pvScreen">
-              <svg id="pvAvatar" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Live avatar of your practice partner">
-                <defs>
-                  <radialGradient id="pvGlow" cx="50%" cy="40%" r="70%">
-                    <stop offset="0%" stop-color="#22222d"/><stop offset="100%" stop-color="#0b0b11"/>
-                  </radialGradient>
-                  <linearGradient id="pvSkin" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#F3C9A4"/><stop offset="100%" stop-color="#DFAB84"/>
-                  </linearGradient>
-                  <linearGradient id="pvTopG" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" class="pv-top-hi" offset="0"/><stop offset="100%" stop-color="#0d0d13"/>
-                  </linearGradient>
-                </defs>
-                <rect width="320" height="240" fill="url(#pvGlow)"/>
-                <g class="pv-figure">
-                  <rect class="pv-neck" x="146" y="156" width="28" height="36" rx="12"/>
-                  <path class="pv-top" d="M64,240 C72,196 112,180 160,180 C208,180 248,196 256,240 Z"/>
-                  <rect class="pv-phone" x="218" y="198" width="20" height="32" rx="5"/>
-                  <path class="pv-clip" d="M108,72 l11,-6 2,9 -9,4 Z"/>
-                  <g id="pvHeadPar">
-                    <g id="pvHeadTilt">
-                      <g id="pvHead">
-                        <path class="pv-hairback" d="M82,128 C74,54 118,30 160,30 C202,30 246,54 238,128 C234,150 240,176 236,196 L204,196 C220,150 216,92 160,88 C104,92 100,150 116,196 L84,196 C80,176 86,150 82,128 Z"/>
-                        <ellipse class="pv-ear" cx="104" cy="124" rx="7" ry="11"/>
-                        <ellipse class="pv-ear" cx="216" cy="124" rx="7" ry="11"/>
-                        <ellipse class="pv-face" cx="160" cy="118" rx="56" ry="62"/>
-                        <g class="pv-bangs pv-bangs-a"><path d="M104,102 C104,58 130,40 160,40 C192,40 216,58 216,104 C204,84 190,74 160,72 C140,88 120,92 104,102 Z"/></g>
-                        <g class="pv-bangs pv-bangs-b"><path d="M104,104 C102,58 128,38 160,38 C196,38 218,62 216,106 C210,80 196,68 168,66 L122,84 C112,92 106,96 104,104 Z"/></g>
-                        <g class="pv-bangs pv-bangs-c"><path d="M106,96 C110,54 132,40 160,40 C190,40 212,56 214,96 C204,76 186,66 160,66 C136,66 116,78 106,96 Z"/><circle class="pv-tie" cx="221" cy="52" r="9"/><ellipse class="pv-tail" cx="240" cy="88" rx="15" ry="33"/></g>
-                        <g class="pv-bangs pv-bangs-d"><path d="M102,118 C100,58 128,38 160,38 C192,38 220,58 218,118 C214,92 208,80 196,72 C186,64 134,64 124,72 C112,80 106,92 102,118 Z"/></g>
-                        <path class="pv-brow pv-brow-l" d="M124,100 q10,-7 22,-3"/>
-                        <path class="pv-brow pv-brow-r" d="M174,97 q12,-4 22,3"/>
-                        <ellipse class="pv-white" cx="136" cy="118" rx="13" ry="9"/>
-                        <ellipse class="pv-white" cx="184" cy="118" rx="13" ry="9"/>
-                        <g id="pvPupils">
-                          <circle class="pv-iris" cx="136" cy="118" r="5.6"/>
-                          <circle class="pv-iris" cx="184" cy="118" r="5.6"/>
-                          <circle class="pv-spark" cx="138" cy="115.6" r="1.6"/>
-                          <circle class="pv-spark" cx="186" cy="115.6" r="1.6"/>
-                        </g>
-                        <rect class="pv-lid" x="122" y="107" width="28" height="22"/>
-                        <rect class="pv-lid" x="170" y="107" width="28" height="22"/>
-                        <path class="pv-lash" d="M125,110 l6,-3 M133,108 l5,-2"/>
-                        <path class="pv-lash" d="M189,108 l6,-2 M196,110 l5,-1"/>
-                        <g id="pvGlasses"><rect x="120" y="108" width="32" height="22" rx="8"/><rect x="168" y="108" width="32" height="22" rx="8"/><path d="M152,116 L168,116"/></g>
-                        <path class="pv-nose" d="M160,124 q3,6 -2,9"/>
-                        <ellipse class="pv-blush" cx="127" cy="136" rx="10" ry="5"/>
-                        <ellipse class="pv-blush" cx="193" cy="136" rx="10" ry="5"/>
-                        <path class="pv-mouth pv-mouth-smile" d="M146,143 Q160,153 174,143"/>
-                        <path class="pv-mouth pv-mouth-big" d="M148,143 Q160,157 172,143 Z"/>
-                        <path class="pv-mouth pv-mouth-flat" d="M150,146 L170,146"/>
-                        <path class="pv-mouth pv-mouth-smirk" d="M150,146 Q162,150 172,142"/>
-                        <ellipse class="pv-mouth pv-mouth-ooh" cx="160" cy="147" rx="5" ry="6"/>
-                      </g>
-                    </g>
-                  </g>
-                </g>
-              </svg>
-              <div class="pv-fx"></div>
-              <div class="pv-badge pv-live"><span class="pv-rec"></span>LIVE FEED • ON AIR</div>
-              <div class="pv-badge pv-net" id="pvNet">HD • 812 kbps</div>
-              <div class="pv-active"><span class="pv-green"></span>Active Now</div>
-              <div class="pv-mood" id="pvMood">smiling</div>
+          <div class="stage-shell" id="stageShell" data-state="idle_stare">
+            <div class="stage-screen" id="stageScreen">
+              <img id="stagePoster" src="assets/stage/poster.jpg" alt="Live stage — your practice partner">
+              <video id="stageVideo" playsinline muted loop preload="metadata"></video>
+              <div class="stage-grain"></div>
+              <div class="stage-top">
+                <span class="stage-live"><i></i>LIVE</span>
+                <span class="stage-net" id="stageNet">HD • 812 kbps</span>
+              </div>
+              <div class="stage-caption" id="stageCaption"></div>
             </div>
-            <div class="pv-callbar"><input type="text" id="pvCallInput" placeholder="Say something in call…"><button class="btn-primary" id="pvCallSend">Send</button></div>
-            <div class="pv-controls">
-              <button id="pvBtnVideo" class="pv-ctl" title="Video call"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 5h9a2 2 0 012 2v6a2 2 0 01-2 2H3a2 2 0 01-2-2V7a2 2 0 012-2zm13 3.2l3.4-2.4v8.4l-3.4-2.4z" fill="currentColor"/></svg></button>
-              <button id="pvBtnMic" class="pv-ctl" title="Mute her voice"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 2a3 3 0 013 3v5a3 3 0 01-6 0V5a3 3 0 013-3zM4 10a6 6 0 0012 0h-2a4 4 0 01-8 0H4zm5 7h2v2h2v2H7v-2h2v-2z" fill="currentColor"/></svg></button>
-              <button id="pvBtnFull" class="pv-ctl" title="Full screen"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 3h6v2H5v4H3V3zm14 0v6h-2V5h-4V3h6zM3 17v-6h2v4h4v2H3zm14 0h-6v-2h4v-4h2v6z" fill="currentColor"/></svg></button>
-              <button id="pvBtnEnd" class="pv-ctl danger" title="End call"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3.6 8.8c3.6-3.2 9.2-3.2 12.8 0l-1.9 2.2c-.5.5-1.3.7-2 .4l-1.8-.9a1.6 1.6 0 01-.9-1.5v-.8a10.6 10.6 0 00-3.6 0v.8c0 .6-.3 1.2-.9 1.5l-1.8.9c-.7.3-1.5.1-2-.4L3.6 8.8z" fill="currentColor"/></svg></button>
+            <div class="stage-controls">
+              <button class="st-ctl" id="stagePlay" title="Play / pause">
+                <svg viewBox="0 0 16 16" width="14" height="14"><path class="st-ic-play" d="M3 2l11 6-11 6z" fill="currentColor"/><path class="st-ic-pause" d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor" style="display:none"/></svg>
+              </button>
+              <button class="st-ctl" id="stageMute" title="Her voice on / off">
+                <svg viewBox="0 0 16 16" width="14" height="14"><path class="st-ic-vol" d="M2 6h3l4-3v10L5 10H2z" fill="currentColor"/><path class="st-ic-wave" d="M11.5 5.5a3.6 3.6 0 010 5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><path class="st-ic-x" d="M11 6l4 4M15 6l-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" style="display:none"/></svg>
+              </button>
+              <button class="st-ctl" id="stageCaps" title="Captions on / off"><span class="st-cc">CC</span></button>
+              <button class="st-ctl st-speed" id="stageSpeed" title="Voice speed">1x</button>
+              <span class="st-state" id="stageState">idle · watching you</span>
+              <button class="st-ctl st-exit hidden" id="stageExit" title="Exit full view">
+                <svg viewBox="0 0 16 16" width="12" height="12"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </button>
             </div>
-            <div class="pv-caption"><b id="pvName">Sarah</b><span id="pvPersonaLabel">Sweet · warm · genuinely curious</span></div>
           </div>
           <div class="panel-head"><h3>Session Setup</h3></div>
           <label class="f-label">Her Persona</label>
@@ -673,12 +625,12 @@
 <div id="toast">Copied to clipboard</div>
 
 <!-- Scripts: data first, then engine, then coach, finally app (UI logic) -->
-<script src="js/rizz-data.js?v=20261230-pv1"></script>
-<script src="js/engine.js?v=20261230-pv1"></script>
-<script src="js/coach.js?v=20261230-pv1"></script>
-<script src="js/practice.js?v=20261230-pv1"></script>
-<script src="js/shared.js?v=20261230-pv1"></script>
-<script src="js/app.js?v=20261230-pv1"></script>
-<script src="js/wingman.js?v=20261230-pv1"></script>
+<script src="js/rizz-data.js?v=20261230-st1"></script>
+<script src="js/engine.js?v=20261230-st1"></script>
+<script src="js/coach.js?v=20261230-st1"></script>
+<script src="js/practice.js?v=20261230-st1"></script>
+<script src="js/shared.js?v=20261230-st1"></script>
+<script src="js/app.js?v=20261230-st1"></script>
+<script src="js/wingman.js?v=20261230-st1"></script>
 </body>
 </html>
